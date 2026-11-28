@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sports Caster: live scores and sports stats, free</title>
+<meta name="description" content="A free, open-source app for live scores, stats, player careers and Olympic medal tables on Windows, Mac, Linux, Android and iPhone.">
+<meta property="og:title" content="Sports Caster">
+<meta property="og:description" content="Live scores and sports stats, free and open source.">
+<meta property="og:image" content="https://garyleebairdjr-cmyk.github.io/Sports-Caster/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#011534">
+<link rel="icon" href="icon.png">
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(fonts/inter-latin-400-normal.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Inter;font-weight:600;src:url(fonts/inter-latin-600-normal.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Inter;font-weight:800;src:url(fonts/inter-latin-800-normal.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Barlow Condensed';font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2');font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:#011534;color:#eaf1ff;font:17px/1.6 Inter,system-ui,sans-serif}
+a{color:#8fc0ff}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;gap:12px;padding:18px 0}
+header img{width:40px;height:40px;border-radius:10px}
+header b{font:700 25px 'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.5px}
+header nav{margin-left:auto;display:flex;gap:20px}
+header nav a{text-decoration:none}
+h1{font:700 clamp(38px,6vw,62px)/1.05 'Barlow Condensed',sans-serif;margin:26px 0 12px;text-align:center;text-wrap:balance}
+.lead{text-align:center;max-width:660px;margin:0 auto 26px;color:#bcd0f2}
+video{width:100%;display:block;border-radius:16px;background:#000;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+details{margin:14px 0 0;color:#bcd0f2}
+summary{cursor:pointer}
+h2{font:700 34px 'Barlow Condensed',sans-serif;margin:64px 0 18px}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.dl a{display:block;padding:16px 18px;border-radius:12px;background:#0b2a63;border:1px solid #24488c;color:#fff;text-decoration:none}
+.dl a:hover,.dl a:focus-visible{background:#1450b8}
+.dl b{display:block;font-size:18px}
+.dl span{color:#bcd0f2;font-size:14px}
+.note{color:#bcd0f2;font-size:15px}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px 44px;margin:0;padding:0;list-style:none}
+.feat li{padding:14px 0;border-top:1px solid #1c3a72}
+.feat b{display:block}
+.shots{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.shots img{width:100%;height:auto;border-radius:18px;border:1px solid #24488c}
+@media(max-width:640px){.shots{grid-template-columns:repeat(2,1fr)}header nav a.opt{display:none}}
+footer{margin-top:70px;border-top:1px solid #1c3a72;padding:24px 0 50px;color:#a9bfe6;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><img src="icon.png" alt=""><b>Sports Caster</b><nav><a href="#download">Download</a><a class="opt" href="https://github.com/garyleebairdjr-cmyk/Sports-Caster/wiki">Guides</a><a href="https://github.com/garyleebairdjr-cmyk/Sports-Caster">GitHub</a></nav></header>
+<main>
+<h1>Live scores and sports stats in one free app</h1>
+<p class="lead">American football, baseball, soccer and the Olympic Games, on Windows, Mac, Linux, Android and iPhone.</p>
+<video controls preload="none" playsinline poster="poster.jpg" aria-label="Introduction to Sports Caster, 72 seconds, with captions on screen"><source src="sports-caster-intro.mp4" type="video/mp4">Your browser can't play this video. <a href="sports-caster-intro.mp4">Download it</a>.</video>
+<details><summary>Read the transcript</summary><p>Meet Sports Caster, one free app for live scores and sports stats on Windows, Mac, Linux, Android and iPhone. It covers American football, baseball and soccer, from the NFL and Major League Baseball to college games, the Premier League, Major League Soccer, the Champions League and the World Cup. It also covers every Summer and Winter Olympic Games going back to the very first ones. Scores update on their own while games are live. Tap any game to open the game center, with a line score, team stats, full box scores, a timeline of key plays and a win probability chart. You can browse standings, team pages, rosters and player profiles all the way back to the year 2000. Follow your favorite teams and they'll show up right on your home screen. The Explorer lets you look up any player, active or retired, and see every team they played for. You can even connect two players and find out who they played with in common. There's light and dark mode, it works on screens from phones to wide monitors, and there's no account, no tracking and no ads. Sports Caster is open source. You can download it from the releases page on GitHub.</p></details>
+
+<h2 id="download">Download</h2>
+<div class="dl">
+<a data-f="x64-setup\.exe$" href="https://github.com/garyleebairdjr-cmyk/Sports-Caster/releases/latest"><b>Windows</b><span>Windows 10 and 11</span></a>
+<a data-f="universal\.dmg$" href="https://github.com/garyleebairdjr-cmyk/Sports-Caster/releases/latest"><b>Mac</b><span>Apple silicon and Intel</span></a>
+<a data-f="\.AppImage$" href="https://github.com/garyleebairdjr-cmyk/Sports-Caster/releases/latest"><b>Linux</b><span>AppImage, any distribution</span></a>
+<a data-f="android\.apk$" href="https://github.com/garyleebairdjr-cmyk/Sports-Caster/releases/latest"><b>Android</b><span>Android 7 or newer</span></a>
+<a href="https://github.com/garyleebairdjr-cmyk/Sports-Caster/wiki/Installing-on-iPhone-and-iPad"><b>iPhone and iPad</b><span>Needs a computer; see the guide</span></a>
+</div>
+<p class="note"><span id="ver"></span>Sports Caster isn't in the app stores, so your device may warn you when you install it. The <a href="https://github.com/garyleebairdjr-cmyk/Sports-Caster/wiki">install guides</a> explain each step. Other formats (.deb, .rpm, .msi) are on the <a href="https://github.com/garyleebairdjr-cmyk/Sports-Caster/releases/latest">releases page</a>.</p>
+
+<h2>What you can do</h2>
+<ul class="feat">
+<li><b>Follow games live</b>Scores refresh every 15 to 20 seconds during games.</li>
+<li><b>Open any game</b>Line score, team stats, box scores and key plays, plus win probability where it's available.</li>
+<li><b>Look back</b>Standings, leaders, teams and game logs for past seasons.</li>
+<li><b>Trace a career</b>See the teams a player played for and when, including retired players.</li>
+<li><b>Connect two players</b>Find the seasons they shared, or the teammates they had in common.</li>
+<li><b>Explore the Olympics</b>Medal tables for Summer and Winter Games since 1896.</li>
+</ul>
+
+<h2>On a phone</h2>
+<div class="shots"><img src="shot-home.jpg" width="480" height="1040" loading="lazy" alt="Home screen with live games"><img src="shot-game.jpg" width="480" height="1040" loading="lazy" alt="A finished soccer match"><img src="shot-team-2015.jpg" width="480" height="1040" loading="lazy" alt="Kansas City Chiefs 2015 season"><img src="shot-explorer-connect.jpg" width="480" height="1040" loading="lazy" alt="Tom Brady and Rob Gronkowski connected as teammates"></div>
+
+<h2>Private and open</h2>
+<p>No account, no ads and no tracking code. The app gets scores, images and Olympic data directly from ESPN, Wikipedia, Flagcdn and GitHub, so those services see your IP address, as with any website. The <a href="https://github.com/garyleebairdjr-cmyk/Sports-Caster">source code</a> is free to use under the MIT License.</p>
+</main>
+<footer>Sports Caster is an independent project. It is not affiliated with, sponsored by or endorsed by ESPN, any league, team or player, or the International Olympic Committee. All names, logos and images belong to their owners.</footer>
+</div>
+<script>
+// Point the buttons at the newest release's files. Without it they open the releases page.
+fetch('https://api.github.com/repos/garyleebairdjr-cmyk/Sports-Caster/releases/latest').then(r=>r.ok?r.json():null).then(d=>{
+  if(!d||!Array.isArray(d.assets))return;
+  document.querySelectorAll('[data-f]').forEach(a=>{const f=d.assets.find(x=>new RegExp(a.dataset.f).test(x.name));
+    if(f&&f.browser_download_url.startsWith('https://github.com/'))a.href=f.browser_download_url});
+  document.getElementById('ver').textContent='Newest version: '+String(d.tag_name).replace(/^v/,'')+'. ';
+}).catch(()=>{});
+</script>
+</body>
+</html>
