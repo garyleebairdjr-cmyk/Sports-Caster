@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { MapPin, Tv, Users } from 'lucide-react';
+import { ArrowLeft, MapPin, Tv, Users } from 'lucide-react';
 import { fetchSummary, type GameSummary, type TeamBox } from '../api/espn';
 import { getLeague, type League } from '../config/leagues';
 import { fmtDateTime, fmtInt } from '../lib/format';
 import { ArrayTable } from '../components/StatTable';
-import { Empty, ErrorState, Section, Segmented, Spinner, StatusPill, TeamLogo, LeagueLogo } from '../components/ui';
+import { gameCsv, gameWhen } from '../lib/export';
+import { DownloadButton, Empty, ErrorState, Section, Segmented, Spinner, StatusPill, TeamLogo, LeagueLogo } from '../components/ui';
 
 function Scorebug({ s, league }: { s: GameSummary; league: League }) {
   const g = s.game;
@@ -282,6 +283,7 @@ function WinProb({ s }: { s: GameSummary }) {
 export function GamePage() {
   const { lg, id } = useParams();
   const league = getLeague(lg);
+  const nav = useNavigate();
   const q = useQuery({
     queryKey: ['summary', lg, id],
     queryFn: () => fetchSummary(league!, id!),
@@ -292,19 +294,34 @@ export function GamePage() {
   if (q.isLoading) return <Spinner label="Loading game" />;
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const s = q.data!;
+  const when = gameWhen(s.game.date);
+  // Back to wherever the user came from; opened directly, go to that day's scores.
+  const back = () => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : nav(`/league/${league.key}?d=${when.ymd}`));
   const empty = !s.teamStats.length && !s.boxes.length && !s.events.length;
   return (
     <div className="page">
-      <div className="crumbs">
-        <Link to={`/league/${league.key}`} className="row gap-sm">
-          <LeagueLogo league={league} size={18} /> {league.short}
-        </Link>
-        <span>/</span>
-        <span className="muted">
-          {league.sport === 'soccer'
-            ? `${s.game.home.team.abbreviation} v ${s.game.away.team.abbreviation}`
-            : `${s.game.away.team.abbreviation} @ ${s.game.home.team.abbreviation}`}
-        </span>
+      <div className="game-topbar">
+        <button className="icon-btn back-btn" onClick={back} aria-label="Back" title="Back">
+          <ArrowLeft size={17} />
+        </button>
+        <div className="gt-text">
+          <div className="crumbs">
+            <Link to={`/league/${league.key}?d=${when.ymd}`} className="row gap-sm">
+              <LeagueLogo league={league} size={18} /> {league.short}
+            </Link>
+            <span>/</span>
+            <span className="muted">
+              {league.sport === 'soccer'
+                ? `${s.game.home.team.abbreviation} v ${s.game.away.team.abbreviation}`
+                : `${s.game.away.team.abbreviation} @ ${s.game.home.team.abbreviation}`}
+            </span>
+          </div>
+          <div className="gt-when">
+            {when.date}
+            {when.time && <span className="muted"> · {when.time}</span>}
+          </div>
+        </div>
+        <DownloadButton build={() => gameCsv(s, league)} title="Download this game's stats as CSV" />
       </div>
       <Scorebug s={s} league={league} />
       {s.headline && (

@@ -5,13 +5,14 @@ import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Search } from 'l
 import { fetchLeaders, fetchNews, fetchScoreboard, fetchStandings, fetchTeams, type StandingsTable, type TeamRef } from '../api/espn';
 import { getLeague, type League } from '../config/leagues';
 import { addDays, dayLabel, parseYmd, timeAgo, weekWindow, ymd } from '../lib/format';
+import { scoresCsv } from '../lib/export';
 import { currentSeason, seasonLabel, seasonYears } from '../lib/seasons';
 import { seasonLeaders } from '../api/history';
 import { LEADER_DEFS } from '../config/leaders';
 import { openExternal } from '../lib/external';
 import { GameCard } from '../components/GameCard';
 import { DataTable, type Column } from '../components/StatTable';
-import { Empty, ErrorState, Img, Section, SkeletonGrid, Spinner, Tabs, TeamLogo, LeagueLogo } from '../components/ui';
+import { DownloadButton, Empty, ErrorState, Img, Section, SkeletonGrid, Spinner, Tabs, TeamLogo, LeagueLogo } from '../components/ui';
 
 export function useLeagueCtx() {
   return useOutletContext<{ league: League }>();
@@ -46,6 +47,10 @@ export function LeagueLayout() {
 
 // ── Scores ────────────────────────────────────────────────────────────────
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Earliest year in the Scores year dropdown. ESPN's coverage before ~2000 is patchy. */
+const FIRST_YEAR = 1970;
+
 export function LeagueScores() {
   const { league } = useLeagueCtx();
   const [params, setParams] = useSearchParams();
@@ -62,6 +67,11 @@ export function LeagueScores() {
   });
 
   const step = (dir: number) => setParams({ d: ymd(addDays(date, dir * (league.weekly ? 7 : 1))) }, { replace: true });
+  // Year/month dropdowns keep the day of the month where possible (31 Jan -> 28/29 Feb).
+  const jumpTo = (year: number, month: number) => {
+    const day = Math.min(date.getDate(), new Date(year, month + 1, 0).getDate());
+    setParams({ d: ymd(new Date(year, month, day)) }, { replace: true });
+  };
 
   // Jump to nearest date with fixtures using the league calendar
   const jump = (dir: 1 | -1) => {
@@ -112,12 +122,33 @@ export function LeagueScores() {
             <ChevronRight size={18} />
           </button>
         </div>
+        <select className="select" value={date.getMonth()} onChange={(e) => jumpTo(date.getFullYear(), Number(e.target.value))} aria-label="Month">
+          {MONTHS.map((m, i) => (
+            <option key={m} value={i}>{m}</option>
+          ))}
+        </select>
+        <select className="select" value={date.getFullYear()} onChange={(e) => jumpTo(Number(e.target.value), date.getMonth())} aria-label="Year">
+          {Array.from({ length: today.getFullYear() + 1 - FIRST_YEAR + 1 }, (_, i) => today.getFullYear() + 1 - i).map((y) => (
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
         {explicit && (
           <button className="btn ghost" onClick={() => setParams({}, { replace: true })}>
             Today
           </button>
         )}
         {live > 0 && <span className="pill pill-in"><span className="live-dot" />{live} live</span>}
+        {!!q.data?.games.length && (
+          <span style={{ marginLeft: 'auto' }}>
+            <DownloadButton
+              title="Download these scores as CSV"
+              build={() => {
+                const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                return scoresCsv(q.data!.games, league, league.weekly ? `${iso(from)} to ${iso(to)}` : iso(date));
+              }}
+            />
+          </span>
+        )}
       </div>
 
       {q.isLoading ? (

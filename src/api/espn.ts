@@ -159,7 +159,37 @@ export interface Scoreboard {
   weekLabel?: string;
 }
 
+/** Every YYYYMMDD day from `from` to `to` inclusive (at most 31). */
+function daysBetween(from: string, to: string): string[] {
+  const parse = (s: string) => new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8)));
+  const out: string[] = [];
+  for (let d = parse(from); d <= parse(to) && out.length < 31; d.setUTCDate(d.getUTCDate() + 1)) {
+    out.push(d.toISOString().slice(0, 10).replace(/-/g, ''));
+  }
+  return out;
+}
+
 export async function fetchScoreboard(l: League, dates?: string): Promise<Scoreboard> {
+  // ESPN no longer accepts a date range ("YYYYMMDD-YYYYMMDD" returns 400), so
+  // fetch each day of the range and merge the results.
+  const range = dates?.match(/^(\d{8})-(\d{8})$/);
+  if (range) {
+    const days = await Promise.all(daysBetween(range[1], range[2]).map((day) => fetchScoreboard(l, day)));
+    const first = days[0];
+    const seen = new Set<string>();
+    // ESPN sometimes lists one old game under two IDs on neighbouring days: match on teams + kick-off too.
+    const games = days.flatMap((s) => s.games).filter((g) => {
+      const keys = [g.id, `${g.date}|${g.away.team.id}|${g.home.team.id}`];
+      if (keys.some((k) => seen.has(k))) return false;
+      keys.forEach((k) => seen.add(k));
+      return true;
+    });
+    return {
+      ...first,
+      games: games.sort((a, b) => a.date.localeCompare(b.date)),
+      weekLabel: days.find((s) => s.games.length)?.weekLabel ?? first?.weekLabel,
+    };
+  }
   const q = new URLSearchParams({ ...(l.scoreboardParams ?? {}) });
   if (dates) q.set('dates', dates);
   if (!q.has('limit')) q.set('limit', '200');

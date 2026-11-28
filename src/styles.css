@@ -227,6 +227,17 @@ a.card:hover, button.card:hover { border-color: color-mix(in srgb, var(--accent)
 .crumbs { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-2); }
 .crumbs a:hover { color: var(--accent); }
 
+/* ── Game page top bar & downloads ──────────────────────────────────────── */
+.game-topbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.game-topbar .back-btn { width: 30px; height: 30px; border: 1px solid var(--border); background: var(--surface); }
+.game-topbar .gt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.game-topbar .gt-when { font-weight: 700; font-size: 15px; }
+.game-topbar .gt-when .muted { font-weight: 500; }
+.download { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.download-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-2); background: none; border: none; cursor: pointer; padding: 0; text-align: left; word-break: break-all; }
+.download-note:hover { color: var(--accent); }
+.download-note.error { color: var(--danger, #e5484d); cursor: default; }
+
 /* ── Headers ────────────────────────────────────────────────────────────── */
 .league-head { display: flex; align-items: center; gap: 16px; }
 .league-logo { width: 56px; height: 56px; object-fit: contain; }

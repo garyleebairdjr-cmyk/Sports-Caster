@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Download, FolderOpen, RefreshCw } from 'lucide-react';
+import { revealFile, saveFile } from '../lib/export';
 import type { TeamRef } from '../api/espn';
 import { leagueLogo, type League } from '../config/leagues';
 import { useIsDark } from '../lib/prefs';
@@ -147,4 +148,32 @@ export function StatusPill({ state, text }: { state: 'pre' | 'in' | 'post'; text
 export function LeagueLogo({ league, size = 24, className }: { league: League; size?: number; className?: string }) {
   const dark = useIsDark();
   return <Img src={leagueLogo(league, dark)} size={size} className={className} />;
+}
+
+/** Small "CSV" download button. `build` makes the file when clicked; shows where it was saved. */
+export function DownloadButton({ build, title = 'Download as CSV' }: { build: () => { name: string; csv: string } | undefined; title?: string }) {
+  const [saved, setSaved] = useState<{ path?: string; error?: string }>();
+  const click = async () => {
+    const f = build();
+    if (!f) return;
+    try {
+      setSaved({ path: await saveFile(f.name, f.csv) });
+    } catch (e) {
+      setSaved({ error: String(e) });
+    }
+    setTimeout(() => setSaved(undefined), 8000);
+  };
+  return (
+    <span className="download">
+      <button className="btn ghost sm" onClick={click} title={title} aria-label={title}>
+        <Download size={14} /> CSV
+      </button>
+      {saved?.path && (
+        <button className="download-note" onClick={() => revealFile(saved.path!)} title="Show in folder">
+          <Check size={13} /> Saved to {saved.path} <FolderOpen size={13} />
+        </button>
+      )}
+      {saved?.error && <span className="download-note error">Couldn't save: {saved.error}</span>}
+    </span>
+  );
 }
