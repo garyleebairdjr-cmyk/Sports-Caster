@@ -1,10 +1,19 @@
 # Release notes
 
+## Next release (in the source code, not yet in an installer)
+
+### Fixed
+- **Slow loading in the installed apps:** data was handed to the app in thousands of tiny pieces. On a test phone, a large statistics page took about 70 seconds instead of under one. Most data now takes the fast route.
+- **Incomplete past seasons:** if part of a past season failed to load, rosters, leaders and Explorer connections could be missing players without saying so. For example, about 40% of players were missing from NFL 2004 and 2005. Now a season loads in full or shows an error with **Retry**. If the source itself lacks a record, the app says how many players are missing. The same applies to soccer careers and *Where are they now?*
+
+### New
+- **Saved past seasons:** finished seasons are kept on your device after the first download, so looking them up again doesn't download them again. See how much is stored, or clear it, at the bottom of the Explorer.
+
 ## 1.2.0
 
 ### Fixed
 - **Phone app icon:** Android and iPhone showed a placeholder icon instead of the Sports Caster microphone. Android now also has a themed (monochrome) icon for Android 13+.
-- **Mobile data use:** the apps now download data compressed, using about 20× less data on every screen.
+- **Mobile data use:** the apps now download data compressed. A large season‑statistics page that was 14 MB now transfers as about 0.6 MB; savings on other screens vary.
 
 ### New
 - **Pull to refresh** on phones and tablets: drag down from the top of any screen.

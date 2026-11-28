@@ -5,7 +5,9 @@
  */
 import type { SportKind } from '../config/leagues';
 import { LEAGUES } from '../config/leagues';
-import { getJson } from './http';
+import { HttpError, getJson } from './http';
+import { currentSeason } from '../lib/seasons';
+import { loadSeason, saveSeason } from '../lib/seasonStore';
 
 const CORE = 'https://sports.core.api.espn.com/v2/sports';
 const SEARCH = 'https://site.web.api.espn.com/apis/search/v2';
@@ -48,6 +50,30 @@ export async function pool<T, R>(items: T[], limit: number, fn: (t: T) => Promis
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return out;
 }
+
+/**
+ * Like pool(), but a failure is never mistaken for missing data: "not found" (404)
+ * yields undefined, and anything else rejects once the rest have finished, so a
+ * retry only repeats what failed.
+ */
+export async function poolStrict<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>, onProgress?: (done: number, total: number) => void): Promise<(R | undefined)[]> {
+  let failed = 0;
+  const out = await pool(items, limit, async (t) => {
+    try {
+      return await fn(t);
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 404)) failed++;
+      return undefined;
+    }
+  }, onProgress);
+  if (failed) throw new Error(`${failed} of ${items.length} requests failed`);
+  return out;
+}
+
+const is404 = (e: unknown) => e instanceof HttpError && e.status === 404;
+
+/** Finished seasons are safe to keep on the device. */
+const isFinished = (sport: SportKind, year: number) => year < currentSeason(sport);
 
 const refId = (ref: string | undefined, kind: string) => ref?.match(new RegExp(`${kind}/([^/?]+)`))?.[1];
 const refLeague = (ref?: string) => ref?.match(/leagues\/([^/?]+)/)?.[1];
@@ -176,28 +202,38 @@ export interface IndexedPlayer extends SeasonPlayer {
   stats: Record<string, string>;
 }
 
-export interface SeasonIndex {
-  byTeam: Map<string, SeasonPlayer[]>;
-  players: IndexedPlayer[];
-}
+const inflight = new Map<string, Promise<IndexedPlayer[]>>();
+const rosterMemo = new Map<string, Promise<Map<string, SeasonPlayer[]>>>();
+/** Full statistics are large, so only the most recent few seasons stay in memory. */
+const statsMemo = new Map<string, Promise<IndexedPlayer[]>>();
+const STATS_IN_MEMORY = 2;
 
-const indexMemo = new Map<string, Promise<SeasonIndex>>();
+type RosterRow = [id: string, name: string, position: string, headshot: string, teamIds: string[]];
+/** Players the source itself fails to provide, per season. */
+const gaps = new Map<string, number>();
+export const seasonGap = (league: string, year: number) => gaps.get(`${league}:${year}`) ?? 0;
 
-export function seasonIndex(sport: SportKind, league: string, year: number): Promise<SeasonIndex> {
+interface SavedRoster { rows: RosterRow[]; missing: number }
+interface SavedStats { missing: number; roster: RosterRow[]; cols: string[]; rows: (string | 0)[][] }
+
+/** Download a whole season. Rejects if any request fails or more than 1% of players are unavailable. */
+function downloadSeason(sport: SportKind, league: string, year: number): Promise<IndexedPlayer[]> {
   const key = `${league}:${year}`;
-  let p = indexMemo.get(key);
+  let p = inflight.get(key);
   if (!p) {
     p = (async () => {
-      const url = (page: number) =>
-        `${WEB}/${sportPath(sport)}/${league}/statistics/byathlete?isqualified=false&limit=1000&season=${year}&seasontype=2&page=${page}`;
-      const first = await cached(url(1));
-      const pages: number = first.pagination?.pages ?? 1;
-      const rest = await pool(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2), 4, (pg) => cached(url(pg)));
-      const byTeam = new Map<string, SeasonPlayer[]>();
+      const url = (limit: number, page: number) =>
+        `${WEB}/${sportPath(sport)}/${league}/statistics/byathlete?isqualified=false&limit=${limit}&season=${year}&seasontype=2&page=${page}`;
       const players: IndexedPlayer[] = [];
-      for (const d of [first, ...rest]) {
-        const catNames = new Map<string, string[]>((d?.categories ?? []).map((c: any) => [c.name, c.names ?? []]));
-        for (const x of d?.athletes ?? []) {
+      let rows = 0;
+      let total = 0;
+      // Pages are ~14 MB of JSON: extract what's needed and let each one go.
+      const read = async (limit: number, page: number): Promise<{ pages: number; count: number } | undefined> => {
+        const d: any = await getJson(url(limit, page));
+        if (!Array.isArray(d?.athletes)) return undefined; // the feed answered, but with no rows
+        rows += d.athletes.length;
+        const catNames = new Map<string, string[]>((d.categories ?? []).map((c: any) => [c.name, c.names ?? []]));
+        for (const x of d.athletes) {
           const a = x.athlete;
           if (!a?.id) continue;
           const teamIds: string[] = a.teams?.length ? a.teams.map((t: any) => String(t.id)) : a.teamId ? [String(a.teamId)] : [];
@@ -207,23 +243,102 @@ export function seasonIndex(sport: SportKind, league: string, year: number): Pro
             (c.totals ?? []).forEach((v: string, i: number) => names[i] && (stats[`${c.name}.${names[i]}`] = v));
           }
           addDerived(stats, league);
-          const player: IndexedPlayer = { id: String(a.id), name: a.displayName, position: a.position?.abbreviation, headshot: a.headshot?.href, teamIds, stats };
-          players.push(player);
-          for (const t of teamIds) {
-            const list = byTeam.get(t) ?? [];
-            if (!list.some((q) => q.id === player.id)) list.push(player);
-            byTeam.set(t, list);
-          }
+          players.push({ id: String(a.id), name: a.displayName, position: a.position?.abbreviation, headshot: a.headshot?.href, teamIds, stats });
         }
-      }
-      return { byTeam, players };
-    })().catch((e) => {
-      indexMemo.delete(key);
-      throw e;
-    });
-    indexMemo.set(key, p);
+        return { pages: d.pagination?.pages ?? 1, count: d.pagination?.count ?? d.athletes.length };
+      };
+      // One bad record makes the feed return a whole page empty (e.g. NFL 2004 and
+      // 2005). Narrow it down with smaller pages so only that record is lost.
+      const readRange = async (limit: number, page: number): Promise<void> => {
+        if (await read(limit, page)) return;
+        if (limit === 1) return;
+        const size = limit / 10;
+        const first = (page - 1) * 10 + 1;
+        const subs = Array.from({ length: 10 }, (_, i) => first + i).filter((p) => (p - 1) * size < total);
+        await poolStrict(subs, 2, (p) => readRange(size, p));
+      };
+      const head = await read(1000, 1);
+      if (!head) throw new Error(`No data for ${year}`);
+      total = head.count;
+      await poolStrict(Array.from({ length: Math.max(0, head.pages - 1) }, (_, i) => i + 2), 2, (pg) => readRange(1000, pg));
+      const missing = Math.max(0, total - rows);
+      if (missing > total * 0.01) throw new Error(`Season ${year} is incomplete (${missing} of ${total} players missing)`);
+      gaps.set(key, missing);
+      if (isFinished(sport, year) && players.length) await persist(key, players, missing);
+      return players;
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, p);
   }
   return p;
+}
+
+const toRow = (p: IndexedPlayer): RosterRow => [p.id, p.name, p.position ?? '', p.headshot ?? '', p.teamIds];
+const fromRow = ([id, name, position, headshot]: RosterRow): SeasonPlayer => ({ id, name, position: position || undefined, headshot: headshot || undefined });
+
+async function persist(key: string, players: IndexedPlayer[], missing: number) {
+  const roster = players.map(toRow);
+  const cols = [...new Set(players.flatMap((p) => Object.keys(p.stats)))];
+  const stats: SavedStats = { missing, roster, cols, rows: players.map((p) => cols.map((c) => p.stats[c] ?? 0)) };
+  await saveSeason(`stats:${key}`, stats);
+  const saved: SavedRoster = { rows: roster, missing };
+  await saveSeason(`roster:${key}`, saved);
+}
+
+function groupByTeam(rows: RosterRow[]) {
+  const byTeam = new Map<string, SeasonPlayer[]>();
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const player = fromRow(r);
+    for (const t of r[4]) {
+      if (seen.has(`${t}:${player.id}`)) continue;
+      seen.add(`${t}:${player.id}`);
+      byTeam.set(t, [...(byTeam.get(t) ?? []), player]);
+    }
+  }
+  return byTeam;
+}
+
+function remember<T>(map: Map<string, Promise<T>>, key: string, make: () => Promise<T>, max = Infinity): Promise<T> {
+  let p = map.get(key);
+  if (p) map.delete(key); // re-insert as most recent
+  else {
+    p = make();
+    p.catch(() => map.delete(key));
+  }
+  map.set(key, p);
+  while (map.size > max) map.delete(map.keys().next().value!);
+  return p;
+}
+
+/** Every team's roster for a season: team id → players. */
+export function seasonRosters(sport: SportKind, league: string, year: number): Promise<Map<string, SeasonPlayer[]>> {
+  const key = `${league}:${year}`;
+  return remember(rosterMemo, key, async () => {
+    const saved = isFinished(sport, year) ? await loadSeason<SavedRoster>(`roster:${key}`) : undefined;
+    if (saved) gaps.set(key, saved.missing);
+    return groupByTeam(saved?.rows ?? (await downloadSeason(sport, league, year)).map(toRow));
+  });
+}
+
+/** Every player's season statistics. */
+export function seasonStats(sport: SportKind, league: string, year: number): Promise<IndexedPlayer[]> {
+  const key = `${league}:${year}`;
+  return remember(statsMemo, key, async () => {
+    const saved = isFinished(sport, year) ? await loadSeason<SavedStats>(`stats:${key}`) : undefined;
+    if (!saved) return downloadSeason(sport, league, year);
+    gaps.set(key, saved.missing);
+    return saved.roster.map((r, i) => {
+      const stats: Record<string, string> = {};
+      saved.rows[i].forEach((v, c) => v !== 0 && (stats[saved.cols[c]] = v));
+      return { ...fromRow(r), teamIds: r[4], stats };
+    });
+  }, STATS_IN_MEMORY);
+}
+
+/** Forget in-memory seasons (used after clearing saved data). */
+export function forgetSeasons() {
+  rosterMemo.clear();
+  statsMemo.clear();
 }
 
 export interface LeaderDef {
@@ -243,11 +358,11 @@ const num = (v?: string) => {
 
 /** Statistical leaders for any past regular season, computed from the season statistics index. */
 export async function seasonLeaders(sport: SportKind, league: string, year: number, defs: LeaderDef[], top = 10) {
-  const idx = await seasonIndex(sport, league, year);
+  const players = await seasonStats(sport, league, year);
   return defs.map((d) => {
-    let pool = idx.players.filter((p) => num(p.stats[d.stat]) !== undefined);
+    let pool = players.filter((p) => num(p.stats[d.stat]) !== undefined);
     if (d.qualifyStat) {
-      const max = Math.max(0, ...idx.players.map((p) => num(p.stats[d.qualifyStat!]) ?? 0));
+      const max = Math.max(0, ...players.map((p) => num(p.stats[d.qualifyStat!]) ?? 0));
       const min = max * (d.qualifyShare ?? 0.6);
       pool = pool.filter((p) => (num(p.stats[d.qualifyStat!]) ?? 0) >= min);
     }
@@ -263,7 +378,7 @@ const usesIndex = (sport: SportKind) => sport !== 'soccer';
 
 /** Athlete IDs on a team's roster for a given season. */
 export async function fetchRosterIds(sport: SportKind, league: string, year: number, teamId: string): Promise<string[]> {
-  if (usesIndex(sport)) return ((await seasonIndex(sport, league, year)).byTeam.get(teamId) ?? []).map((p) => p.id);
+  if (usesIndex(sport)) return ((await seasonRosters(sport, league, year)).get(teamId) ?? []).map((p) => p.id);
   const d = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/seasons/${year}/teams/${teamId}/athletes?limit=1000`);
   return (d.items ?? []).map((i: any) => refId(i.$ref, 'athletes')).filter(Boolean);
 }
@@ -275,18 +390,23 @@ export async function fetchSeasonRoster(
 ): Promise<SeasonPlayer[]> {
   if (usesIndex(sport)) {
     onProgress?.(0, 1);
-    const list = (await seasonIndex(sport, league, year)).byTeam.get(teamId) ?? [];
+    const list = (await seasonRosters(sport, league, year)).get(teamId) ?? [];
     onProgress?.(1, 1);
     return [...list].sort(byPosition);
   }
+  const key = `soccer-roster:${league}:${year}:${teamId}`;
+  const saved = isFinished(sport, year) ? await loadSeason<SeasonPlayer[]>(key) : undefined;
+  if (saved) return saved;
   const ids = await fetchRosterIds(sport, league, year, teamId);
-  const players = await pool(ids, 12, (id) => fetchSeasonAthlete(sport, league, year, id), onProgress);
-  return players.filter((p): p is SeasonPlayer => !!p).sort(byPosition);
+  const players = await poolStrict(ids, 12, (id) => fetchSeasonAthlete(sport, league, year, id), onProgress);
+  const list = players.filter((p): p is SeasonPlayer => !!p).sort(byPosition);
+  if (isFinished(sport, year) && list.length) await saveSeason(key, list);
+  return list;
 }
 
 async function lookupPlayer(sport: SportKind, ts: { league: string; year: number; teamId: string }, id: string): Promise<SeasonPlayer> {
   if (usesIndex(sport)) {
-    const hit = (await seasonIndex(sport, ts.league, ts.year)).byTeam.get(ts.teamId)?.find((p) => p.id === id);
+    const hit = (await seasonRosters(sport, ts.league, ts.year)).get(ts.teamId)?.find((p) => p.id === id);
     if (hit) return hit;
   }
   return fetchSeasonAthlete(sport, ts.league, ts.year, id);
@@ -299,28 +419,17 @@ export async function whereAreTheyNow(
   const out = new Map<string, { team?: string; active: boolean }>();
   if (usesIndex(sport)) {
     const y = new Date().getFullYear();
-    let idx: Map<string, SeasonPlayer[]> | undefined;
-    for (const year of [y, y - 1]) {
-      try {
-        const m = (await seasonIndex(sport, league, year)).byTeam;
-        if (m.size) {
-          idx = m;
-          break;
-        }
-      } catch {
-        /* try previous season */
-      }
-    }
+    const none = new Map<string, SeasonPlayer[]>();
+    let idx = await seasonRosters(sport, league, y).catch((e) => { if (is404(e)) return none; throw e; });
+    if (!idx.size) idx = await seasonRosters(sport, league, y - 1);
     const teamOf = new Map<string, string>();
-    if (idx) {
-      const names = new Map<string, string>();
-      const teams = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/teams?limit=1000`).catch(() => ({ items: [] }));
-      await pool(teams.items ?? [], 10, async (t: any) => {
-        const tm = await cached(t.$ref);
-        names.set(String(tm.id), tm.displayName);
-      });
-      for (const [tid, list] of idx) for (const p of list) teamOf.set(p.id, names.get(tid) ?? tid);
-    }
+    const names = new Map<string, string>();
+    const teams = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/teams?limit=1000`);
+    await poolStrict(teams.items ?? [], 10, async (t: any) => {
+      const tm = await cached(t.$ref);
+      names.set(String(tm.id), tm.displayName);
+    });
+    for (const [tid, list] of idx) for (const p of list) teamOf.set(p.id, names.get(tid) ?? tid);
     ids.forEach((id, i) => {
       const team = teamOf.get(id);
       out.set(id, { team, active: !!team });
@@ -328,11 +437,11 @@ export async function whereAreTheyNow(
     });
     return out;
   }
-  await pool(ids, 10, async (id) => {
+  await poolStrict(ids, 10, async (id) => {
     const a = await cached(`${CORE}/soccer/athletes/${id}`);
     const ref: string | undefined = (a.team ?? a.defaultTeam)?.$ref;
     let team: string | undefined;
-    if (ref) team = (await cached(ref).catch(() => undefined))?.displayName;
+    if (ref) team = (await cached(ref).catch((e) => { if (is404(e)) return undefined; throw e; }))?.displayName;
     out.set(id, { team, active: a.active !== false && !!team });
   }, onProgress);
   return out;
@@ -391,8 +500,8 @@ async function usTeamSeasons(sport: SportKind, league: string, id: string): Prom
         if (t && year) out.push({ key: tsKey(league, year, t), league, year, teamId: t });
       }
     }
-  } catch {
-    /* fall back below */
+  } catch (e) {
+    if (!is404(e)) throw e; // a failed request is not an empty career
   }
   if (out.length) return out;
   return seasonsViaLeague(sport, league, id);
@@ -402,7 +511,7 @@ async function usTeamSeasons(sport: SportKind, league: string, id: string): Prom
 async function seasonsViaLeague(sport: SportKind, league: string, id: string): Promise<TeamSeason[]> {
   const d = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/athletes/${id}/seasons?limit=100`);
   const years: number[] = (d.items ?? []).map((i: any) => Number(refId(i.$ref, 'seasons'))).filter(Boolean);
-  const res = await pool(years, 8, async (y) => {
+  const res = await poolStrict(years, 8, async (y) => {
     const a = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/seasons/${y}/athletes/${id}`);
     const t = refId(a.team?.$ref, 'teams');
     return t ? { key: tsKey(league, y, t), league, year: y, teamId: t } : undefined;
@@ -415,11 +524,11 @@ const isDomestic = (slug: string) => /^[a-z]{3}\.\d$/.test(slug);
 
 async function soccerTeamSeasons(id: string): Promise<{ ts: TeamSeason[]; transfers: any[] }> {
   const [lg, tx] = await Promise.all([
-    cached(`${CORE}/soccer/athletes/${id}/leagues?limit=100`).catch(() => ({ items: [] })),
+    cached(`${CORE}/soccer/athletes/${id}/leagues?limit=100`).catch((e) => { if (is404(e)) return { items: [] }; throw e; }),
     cached(`${CORE}/soccer/athletes/${id}/transactions?limit=100`).catch(() => ({ items: [] })),
   ]);
   const slugs: string[] = [...new Set<string>((lg.items ?? []).map((i: any) => refLeague(i.$ref)).filter((s: any) => s && isDomestic(s)))];
-  const per = await pool(slugs, 4, (s) => seasonsViaLeague('soccer', s, id));
+  const per = await poolStrict(slugs, 4, (s) => seasonsViaLeague('soccer', s, id));
   return { ts: per.flat().filter((x): x is TeamSeason => !!x), transfers: tx.items ?? [] };
 }
 
