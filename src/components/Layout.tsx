@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Download, Home, Medal, Megaphone, Menu, Moon, Monitor, Sparkles, Star, Sun, X } from 'lucide-react';
 import { LEAGUES, SPORT_GROUPS, type SportKind } from '../config/leagues';
@@ -15,19 +15,9 @@ export const SPORT_ICON: Record<SportKind | 'olympics', string> = {
 };
 
 function Brand() {
-  const gid = `bg-${useId().replace(/:/g, '')}`;
   return (
     <Link to="/" className="brand">
-      <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden>
-        <defs>
-          <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="var(--accent)" />
-            <stop offset="1" stopColor="var(--accent-2)" />
-          </linearGradient>
-        </defs>
-        <rect width="32" height="32" rx="8" fill={`url(#${gid})`} />
-        <path d="M9 21.5c1.6 1.4 3.9 2.2 6.4 2.2 3.6 0 6.1-1.8 6.1-4.6 0-2.6-1.9-3.7-5.3-4.4l-1.6-.3c-1.7-.4-2.4-.9-2.4-1.8 0-1.1 1.1-1.8 2.8-1.8 1.8 0 3.4.6 4.6 1.6l1.7-2.4c-1.5-1.3-3.7-2.1-6.3-2.1-3.4 0-5.9 1.9-5.9 4.6 0 2.5 1.7 3.8 5 4.4l1.6.3c1.9.4 2.7.9 2.7 1.9 0 1.2-1.2 1.9-3.1 1.9-2 0-3.9-.8-5.2-2.1z" fill="#fff" />
-      </svg>
+      <img src="/brand-mark.png" width={32} height={32} alt="" className="brand-mark" />
       <span className="brand-text">
         Sports<b>Caster</b>
       </span>

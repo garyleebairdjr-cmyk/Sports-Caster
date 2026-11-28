@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/assets/icon.png" width="88" height="88" alt="Sports Caster icon">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/assets/logo.png" width="180" alt="Sports Caster">
 </p>
 
 <h1 align="center">Sports Caster</h1>
