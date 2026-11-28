@@ -3,10 +3,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Manual runs are previews: files are attached to the workflow run as
+  # artifacts and never uploaded to a GitHub Release.
   workflow_dispatch:
     inputs:
       platforms:
-        description: 'Which platforms to build'
+        description: 'Which platforms to build (preview artifacts, not a release)'
         type: choice
         default: all
         options: [all, desktop, android, ios]
@@ -16,6 +18,7 @@ permissions:
 
 jobs:
   create-release:
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.release.outputs.id }}
@@ -28,7 +31,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const tag = context.ref.startsWith('refs/tags/') ? context.ref.replace('refs/tags/', '') : `v${{ steps.version.outputs.version }}`;
+            const tag = context.ref.replace('refs/tags/', '');
             const existing = await github.rest.repos.listReleases({ owner: context.repo.owner, repo: context.repo.repo });
             const found = existing.data.find((r) => r.tag_name === tag);
             if (found) return core.setOutput('id', found.id);
@@ -41,7 +44,7 @@ jobs:
 
   desktop:
     needs: create-release
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'desktop'
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'desktop') }}
     strategy:
       fail-fast: false
       matrix:
@@ -75,12 +78,26 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          # Empty for previews: build only, no release upload.
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
+      - name: Upload preview build
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.platform }}
+          path: |
+            src-tauri/target/**/release/bundle/**/*.deb
+            src-tauri/target/**/release/bundle/**/*.rpm
+            src-tauri/target/**/release/bundle/**/*.AppImage
+            src-tauri/target/**/release/bundle/**/*.msi
+            src-tauri/target/**/release/bundle/**/*-setup.exe
+            src-tauri/target/**/release/bundle/**/*.dmg
+          if-no-files-found: warn
 
   android:
     needs: create-release
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'android'
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'android') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -106,6 +123,8 @@ jobs:
       - run: npm ci
       - name: Generate Android project
         run: '[ -d src-tauri/gen/android ] || npx tauri android init --ci'
+      - name: Apply app icons (the template ships Tauri's default icon)
+        run: python3 scripts/apply-mobile-icons.py android
       - name: Build APK
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -128,18 +147,23 @@ jobs:
             npx tauri android build --apk --debug
             cp "$(find $OUT -name '*.apk' | head -n1)" "$RUNNER_TEMP/final.apk"
           fi
+      - name: Name APK
+        run: cp "$RUNNER_TEMP/final.apk" "sports-caster-$(node -p "require('./package.json').version")-android.apk"
       - name: Upload APK to release
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.create-release.outputs.version }}
-        run: |
-          cp "$RUNNER_TEMP/final.apk" "sports-caster-$VERSION-android.apk"
-          TAG=$(gh api repos/${{ github.repository }}/releases/${{ needs.create-release.outputs.release_id }} --jq .tag_name)
-          gh release upload "$TAG" "sports-caster-$VERSION-android.apk" --clobber
+        run: gh release upload "${GITHUB_REF#refs/tags/}" sports-caster-*-android.apk --clobber
+      - name: Upload preview APK
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-android-apk
+          path: sports-caster-*-android.apk
 
   ios:
     needs: create-release
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'ios'
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'ios') }}
     runs-on: macos-latest
     continue-on-error: true
     steps:
@@ -156,12 +180,12 @@ jobs:
           workspaces: './src-tauri -> target'
       - run: npm ci
       - name: Build unsigned IPA (re-sign with Sideloadly/AltStore)
-        env:
-          VERSION: ${{ needs.create-release.outputs.version }}
         run: |
           set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
           npm run build
           npx tauri ios init --ci
+          python3 scripts/apply-mobile-icons.py ios   # the template ships Tauri's default icon
           # Compile the Rust core for devices with production assets embedded.
           cargo build --manifest-path src-tauri/Cargo.toml --lib --release \
             --target aarch64-apple-ios --features tauri/custom-protocol
@@ -181,9 +205,13 @@ jobs:
           cp -R "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app "$RUNNER_TEMP/Payload/"
           cd "$RUNNER_TEMP" && zip -qry "$GITHUB_WORKSPACE/sports-caster-$VERSION-ios-unsigned.ipa" Payload
       - name: Upload IPA to release
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.create-release.outputs.version }}
-        run: |
-          TAG=$(gh api repos/${{ github.repository }}/releases/${{ needs.create-release.outputs.release_id }} --jq .tag_name)
-          gh release upload "$TAG" "sports-caster-$VERSION-ios-unsigned.ipa" --clobber
+        run: gh release upload "${GITHUB_REF#refs/tags/}" sports-caster-*-ios-unsigned.ipa --clobber
+      - name: Upload preview IPA
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-ios-ipa
+          path: sports-caster-*-ios-unsigned.ipa
