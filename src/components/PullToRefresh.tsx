@@ -78,7 +78,7 @@ export function PullToRefresh({ scrollRef }: { scrollRef: RefObject<HTMLElement 
   if (phase === 'idle') return null;
   const progress = Math.min(1, dist / PULL_THRESHOLD);
   return (
-    <div className="ptr" style={{ transform: `translate(-50%, ${dist - 44}px)`, opacity: Math.max(0.25, progress) }} role="status" aria-live="polite">
+    <div className="ptr" style={{ transform: `translate(-50%, ${dist - 44}px)`, opacity: phase === 'refreshing' ? 1 : Math.max(0.25, progress) }} role="status" aria-live="polite">
       <span className={`ptr-bubble ${phase}`}>
         {phase === 'refreshing' ? (
           <RefreshCw size={18} className="ptr-spin" />
