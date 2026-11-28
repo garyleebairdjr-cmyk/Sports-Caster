@@ -33,6 +33,24 @@ Where this setting lives if you need to find it manually:
 
 You can switch **Allow from this source** back off afterwards. It's only needed while installing or updating.
 
+## What you'll see
+Screenshots taken on a Samsung Galaxy A16 running Android 16:
+
+<p>
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/home.png" width="23%" alt="Home">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/nfl-scores.png" width="23%" alt="NFL scores">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/game.png" width="23%" alt="Game centre">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/standings.png" width="23%" alt="Premier League table">
+</p>
+<p>
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/team.png" width="23%" alt="Team page">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/player.png" width="23%" alt="Player page">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/olympics.png" width="23%" alt="Olympics">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/explorer-connect.png" width="23%" alt="Explorer: connecting players">
+</p>
+
+The bottom bar switches between Home, Soccer, Football, Baseball and Olympics. The ✨ button at the top right opens the Explorer, and ☰ at the top left lists every league.
+
 ## Updating
 Download the newer APK from Releases and install it over the existing app. Your followed teams and theme are kept. If Android says *"App not installed: package conflicts with an existing package"*, the new build was signed with a different key: uninstall the old version first (you'll lose your favourites).
 

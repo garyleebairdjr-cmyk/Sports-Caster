@@ -29,6 +29,15 @@
   <img src="docs/screenshots/mobile-game-dark.png" width="24%" alt="Mobile game centre, dark mode">
 </p>
 
+<p align="center"><b>Running on a Samsung Galaxy A16 (Android 16):</b></p>
+<p align="center">
+  <img src="docs/screenshots/android/home.png" width="19%" alt="Android: home">
+  <img src="docs/screenshots/android/game.png" width="19%" alt="Android: game centre">
+  <img src="docs/screenshots/android/team.png" width="19%" alt="Android: team page">
+  <img src="docs/screenshots/android/player.png" width="19%" alt="Android: player page">
+  <img src="docs/screenshots/android/explorer-career.png" width="19%" alt="Android: Explorer career history">
+</p>
+
 ## What's inside
 
 | Area | What you get |
