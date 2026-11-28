@@ -1,10 +1,18 @@
 # Release notes
 
+## Next release (in the source code, not yet in an installer)
+
+### Fixed
+- **Incomplete past seasons:** if part of a past season failed to load, rosters, leaders and Explorer connections could be missing players without saying so. Now a season loads completely or shows an error with **Retry**. The same applies to soccer careers and *Where are they now?*
+
+### New
+- **Saved past seasons:** finished seasons are kept on your device after the first download, so looking them up again doesn't download them again. See how much is stored, or clear it, at the bottom of the Explorer.
+
 ## 1.2.0
 
 ### Fixed
 - **Phone app icon:** Android and iPhone showed a placeholder icon instead of the Sports Caster microphone. Android now also has a themed (monochrome) icon for Android 13+.
-- **Mobile data use:** the apps now download data compressed, using about 20× less data on every screen.
+- **Mobile data use:** the apps now download data compressed. A large season‑statistics page that was 14 MB now transfers as about 0.6 MB; savings on other screens vary.
 
 ### New
 - **Pull to refresh** on phones and tablets: drag down from the top of any screen.
