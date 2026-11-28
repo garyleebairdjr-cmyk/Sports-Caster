@@ -133,9 +133,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           OUT=src-tauri/gen/android/app/build/outputs/apk
+          # Preview builds (manual runs) can be inspected remotely for on-device testing.
+          FEATURES=""
+          case "$GITHUB_REF" in refs/tags/*) ;; *) FEATURES="--features devtools" ;; esac
           if [ -n "$KEYSTORE" ]; then
             # Release build for real phones (64- and 32-bit ARM), then zipalign + sign.
-            npx tauri android build --apk --target aarch64 --target armv7
+            npx tauri android build --apk --target aarch64 --target armv7 $FEATURES
             UNSIGNED=$(find $OUT -name '*universal*release*.apk' | head -n1)
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
             BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -n1)
