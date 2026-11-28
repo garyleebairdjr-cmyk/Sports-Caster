@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" width="96" height="96" alt="Sports Caster icon">
+  <img src="assets/logo.png" width="220" alt="Sports Caster">
 </p>
 
 <h1 align="center">Sports Caster</h1>
