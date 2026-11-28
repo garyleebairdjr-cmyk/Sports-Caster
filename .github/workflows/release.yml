@@ -115,8 +115,8 @@ jobs:
         run: |
           OUT=src-tauri/gen/android/app/build/outputs/apk
           if [ -n "$KEYSTORE" ]; then
-            # Release build, then zipalign + sign with the project keystore.
-            npx tauri android build --apk
+            # Release build for real phones (64- and 32-bit ARM), then zipalign + sign.
+            npx tauri android build --apk --target aarch64 --target armv7
             UNSIGNED=$(find $OUT -name '*universal*release*.apk' | head -n1)
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
             BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -n1)
