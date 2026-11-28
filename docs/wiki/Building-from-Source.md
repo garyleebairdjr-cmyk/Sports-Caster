@@ -15,8 +15,45 @@ Sports Caster is a [Tauri 2](https://v2.tauri.app) app: a React + TypeScript int
 npm ci
 npm run dev        # web preview at http://localhost:5173
 npx tauri dev      # native window with hot reload
-npx tauri build    # installers → src-tauri/target/release/bundle/
+npx tauri build    # standalone app and installers → src-tauri/target/release/bundle/
 ```
+
+> **Development builds need the dev server.** A plain `cargo build` (or `tauri dev`) produces an app that loads its screens from `http://localhost:5173`. Run it without `npm run dev` and it shows *"Could not connect to localhost"*. For an app that runs on its own, use `npx tauri build`, or the manual steps below.
+
+### Checks before a pull request
+```bash
+npm run typecheck   # TypeScript
+npm run lint        # oxlint
+npm test            # vitest
+cd src-tauri && cargo check
+```
+
+### If `tauri build` fails with "OS file watch limit reached" (Linux)
+Editors and other tools can use up Linux's file‑watcher limit. Either raise it once:
+```bash
+echo fs.inotify.max_user_watches=524288 | sudo tee /etc/sysctl.d/60-inotify.conf
+sudo sysctl --system
+```
+or build in separate steps, which avoids the watcher:
+```bash
+npm run build
+cd src-tauri
+cargo build --release --features tauri/custom-protocol   # standalone: screens built in
+cp target/release/sportscaster target/release/sports-caster
+cd .. && npx tauri bundle --bundles deb,rpm,appimage
+```
+
+### Project layout
+| Path | What it holds |
+|---|---|
+| `src/api/` | ESPN, Wikipedia and history clients; responses are normalised here |
+| `src/pages/` | One file per screen (league, game, team, player, Explorer, Olympics) |
+| `src/components/` | Shared UI: layout, game cards, tables, buttons |
+| `src/lib/` | Formatting, seasons, CSV export, preferences |
+| `src/config/` | Leagues, leader categories, remote configuration |
+| `src-tauri/` | Rust shell: window, HTTP client, file saving for exports |
+| `remote/config.json` | Live configuration, see [Remote configuration](Remote-Configuration) |
+| `tests/` | Unit tests (vitest) |
 
 ## Android
 1. Install Android Studio → SDK Manager: Android SDK Platform 34, Build‑Tools, **NDK (Side by side)**, Command‑line Tools.
