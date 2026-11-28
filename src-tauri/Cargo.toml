@@ -1,6 +1,6 @@
 [package]
 name = "sportscaster"
-version = "1.1.0"
+version = "1.2.0"
 description = "SportsCaster — multi-sport scores and statistics"
 authors = ["SportsCaster"]
 license = ""
