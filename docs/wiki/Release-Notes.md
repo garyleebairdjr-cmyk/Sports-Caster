@@ -1,25 +1,20 @@
 # Release notes
 
-## Next release (in the source code, not yet in an installer)
+## 1.3.0
 
 ### Fixed
-- **Slow loading in the installed apps:** data was handed to the app in thousands of tiny pieces. On a test phone, a large statistics page took about 70 seconds instead of under one. Most data now takes the fast route.
-- **Incomplete past seasons:** if part of a past season failed to load, rosters, leaders and Explorer connections could be missing players without saying so. For example, about 40% of players were missing from NFL 2004 and 2005. Now a season loads in full or shows an error with **Retry**. If the source itself lacks a record, the app says how many players are missing. The same applies to soccer careers and *Where are they now?*
-
-### New
-- **Saved past seasons:** finished seasons are kept on your device after the first download, so looking them up again doesn't download them again. See how much is stored, or clear it, at the bottom of the Explorer.
-
-## 1.2.0
-
-### Fixed
+- **Slow loading in the installed apps:** data was handed to the app in thousands of tiny pieces. On a test phone, one large statistics page took about 70 seconds instead of under one, and an Explorer lookup that hadn't finished after 10 minutes now takes about 17 seconds.
+- **Incomplete past seasons:** if part of a past season failed to load, rosters, leaders and Explorer connections could be missing players without saying so. For example, about 40% of players were missing from NFL 2004 and 2005. Now a season loads in full or shows an error with **Retry**. If the source itself lacks a record, the app says how many players are missing. Soccer careers and *Where are they now?* are stricter in the same way.
 - **Phone app icon:** Android and iPhone showed a placeholder icon instead of the Sports Caster microphone. Android now also has a themed (monochrome) icon for Android 13+.
 - **Mobile data use:** the apps now download data compressed. A large season‑statistics page that was 14 MB now transfers as about 0.6 MB; savings on other screens vary.
 
 ### New
+- **Saved past seasons:** finished seasons are kept on your device after the first download. See how much is stored, or clear it, at the bottom of the Explorer.
 - **Pull to refresh** on phones and tablets: drag down from the top of any screen.
-- **Refresh when you come back:** switching back to the app updates anything more than a minute old (past seasons aren't re-downloaded).
+- **Refresh when you come back:** switching back to the app updates anything more than a minute old.
+- **Fonts are built in,** so the app no longer contacts Google for them.
 
-> Android: if you installed a test build before 1.1.0, uninstall it first. Updating from 1.1.0 keeps your followed teams.
+> Version 1.2.0 was never published; its changes are included here. Updating from 1.1.0 keeps your followed teams. Android: if you installed a test build older than 1.1.0, uninstall it first.
 
 ## 1.1.0
 

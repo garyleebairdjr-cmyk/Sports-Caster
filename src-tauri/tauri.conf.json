@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Sports Caster",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "identifier": "com.sportscaster.app",
   "build": {
     "frontendDist": "../dist",
@@ -42,7 +42,7 @@
     "category": "Sports",
     "shortDescription": "Scores, stats and standings for soccer, baseball, football and the Olympics",
     "publisher": "Sports Caster",
-    "copyright": "\u00a9 2026 Gary Baird. MIT License.",
+    "copyright": "© 2026 Gary Baird. MIT License.",
     "longDescription": "Live scores, box scores, standings, player stats, career histories and Olympic medal tables for soccer, American football, baseball and the Olympic Games.",
     "linux": {
       "deb": {
