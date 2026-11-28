@@ -32,3 +32,4 @@ src-tauri/gen/android/keystore.properties
 
 # Local tooling
 .grok-changes
+health.md

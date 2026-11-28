@@ -7,7 +7,7 @@ import { getLeague, type League } from '../config/leagues';
 import { addDays, dayLabel, parseYmd, timeAgo, weekWindow, ymd } from '../lib/format';
 import { scoresCsv } from '../lib/export';
 import { currentSeason, seasonLabel, seasonYears } from '../lib/seasons';
-import { seasonLeaders } from '../api/history';
+import { seasonGap, seasonLeaders } from '../api/history';
 import { LEADER_DEFS } from '../config/leaders';
 import { openExternal } from '../lib/external';
 import { GameCard } from '../components/GameCard';
@@ -356,7 +356,7 @@ export function LeagueLeaders() {
     <>
       <div className="toolbar">
         <SeasonSelect sport={league.sport} value={season} onChange={(y) => setParams(y ? { season: String(y) } : {}, { replace: true })} />
-        {season && <span className="muted small">Regular season · rate stats require a qualifying number of at-bats, innings or attempts</span>}
+        {season && <span className="muted small">Regular season · rate stats require a qualifying number of at-bats, innings or attempts{q.data && seasonGap(league.espnLeague, season) > 0 ? ` · the data source is missing ${seasonGap(league.espnLeague, season)} of this season's players` : ''}</span>}
       </div>
       {q.isLoading || teams.isLoading ? (
         season ? <Spinner label={`Compiling ${seasonLabel(league.sport, season)} leaders`} /> : <SkeletonGrid count={6} height={320} />
