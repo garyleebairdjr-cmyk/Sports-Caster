@@ -3,7 +3,8 @@
 ## Next release (in the source code, not yet in an installer)
 
 ### Fixed
-- **Incomplete past seasons:** if part of a past season failed to load, rosters, leaders and Explorer connections could be missing players without saying so. Now a season loads completely or shows an error with **Retry**. The same applies to soccer careers and *Where are they now?*
+- **Slow loading in the installed apps:** data was handed to the app in thousands of tiny pieces. On a test phone, a large statistics page took about 70 seconds instead of under one. Most data now takes the fast route.
+- **Incomplete past seasons:** if part of a past season failed to load, rosters, leaders and Explorer connections could be missing players without saying so. For example, about 40% of players were missing from NFL 2004 and 2005. Now a season loads in full or shows an error with **Retry**. If the source itself lacks a record, the app says how many players are missing. The same applies to soccer careers and *Where are they now?*
 
 ### New
 - **Saved past seasons:** finished seasons are kept on your device after the first download, so looking them up again doesn't download them again. See how much is stored, or clear it, at the bottom of the Explorer.

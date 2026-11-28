@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, GitBranch, History, Lightbulb, Search, Shuffle, Sparkles, Users, X } from 'lucide-react';
 import {
-  connectPlayers, fetchCareer, forgetSeasons, fetchSeasonRoster, whereAreTheyNow, leagueName, resolvePlayers, searchPlayers, seasonLabel, teamKey,
+  connectPlayers, fetchCareer, forgetSeasons, fetchSeasonRoster, whereAreTheyNow, leagueName, resolvePlayers, searchPlayers, seasonGap, seasonLabel, teamKey,
   teammateGraph, yearRanges, type Career, type PlayerHit, type SeasonPlayer, type Teammate,
 } from '../api/history';
 import { fetchTeams } from '../api/espn';
@@ -648,7 +648,10 @@ export function ExploreRoster() {
               <strong>
                 {team?.name} · {seasonLabel(sport, season)}
               </strong>
-              <span className="muted small">{roster.data.length} players</span>
+              <span className="muted small">
+                {roster.data.length} players
+                {seasonGap(league.espnLeague, season) > 0 && ` · the data source is missing ${seasonGap(league.espnLeague, season)} player${seasonGap(league.espnLeague, season) > 1 ? 's' : ''} league-wide this season`}
+              </span>
             </div>
             <label className="search">
               <Search size={15} />

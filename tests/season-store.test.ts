@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as http from '../src/api/http';
-import { fetchRosterIds, forgetSeasons, seasonLeaders } from '../src/api/history';
+import { fetchRosterIds, forgetSeasons, seasonGap, seasonLeaders } from '../src/api/history';
 import { MAX_AGE_MS, clearSaved, loadSeason, saveSeason, savedInfo } from '../src/lib/seasonStore';
 import { currentSeason } from '../src/lib/seasons';
 
@@ -12,7 +12,7 @@ const page = (n: number, pages: number, count: number, ids: string[]) => ({
 });
 const serve = (pages: Record<number, unknown>) =>
   vi.spyOn(http, 'getJson').mockImplementation(async (url: string) => {
-    const v = pages[Number(url.match(/page=(\d+)/)![1])];
+    const v = pages[Number(url.match(/[?&]page=(\d+)/)![1])];
     if (v instanceof Error) throw v;
     return v as never;
   });
@@ -41,7 +41,7 @@ describe('damaged storage', () => {
     const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open('sportscaster-seasons'); r.onsuccess = () => ok(r.result); });
     await new Promise<void>((ok) => {
       const st = db.transaction('seasons', 'readwrite').objectStore('seasons');
-      st.put({ key: 'k', format: 1, savedAt: Date.now(), bytes: 3, gz: true, data: new Uint8Array([1, 2, 3]).buffer }).onsuccess = () => ok();
+      st.put({ key: 'k', format: 2, savedAt: Date.now(), bytes: 3, gz: true, data: new Uint8Array([1, 2, 3]).buffer }).onsuccess = () => ok();
     });
     db.close();
     expect(await loadSeason('k')).toBeUndefined();
@@ -70,6 +70,25 @@ describe('saved seasons', () => {
   it('rejects a season with fewer players than the feed says', async () => {
     serve({ 1: page(1, 1, 5, ['1', '2']) });
     await expect(fetchRosterIds('baseball', 'mlb', 2012, '16')).rejects.toThrow(/incomplete/);
+  });
+  it('recovers everyone except the bad record when the feed returns an empty page', async () => {
+    // 1,663 players; record 1625 is broken, and any page containing it comes back empty (as NFL 2004 does)
+    const N = 1663, BAD = 1625;
+    const spy = vi.spyOn(http, 'getJson').mockImplementation(async (url: string) => {
+      const limit = Number(url.match(/limit=(\d+)/)![1]), pg = Number(url.match(/[?&]page=(\d+)/)![1]);
+      const from = (pg - 1) * limit + 1, to = Math.min(N, pg * limit);
+      if (BAD >= from && BAD <= to) return { league: {} } as never;
+      return page(pg, Math.ceil(N / limit), N, Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => String(from + i))) as never;
+    });
+    const ids = await fetchRosterIds('baseball', 'mlb', 2004, '16');
+    expect(new Set(ids).size).toBe(N - 1);
+    expect(ids).not.toContain(String(BAD));
+    expect(seasonGap('mlb', 2004)).toBe(1);
+    expect(spy.mock.calls.length).toBeLessThan(35);
+    const before = spy.mock.calls.length;
+    forgetSeasons();
+    expect(await fetchRosterIds('baseball', 'mlb', 2004, '16')).toHaveLength(N - 1);
+    expect(spy.mock.calls.length).toBe(before);
   });
   it('never saves the season in progress', async () => {
     serve({ 1: page(1, 1, 1, ['1']) });

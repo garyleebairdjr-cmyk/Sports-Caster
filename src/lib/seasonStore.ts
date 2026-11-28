@@ -8,7 +8,7 @@
 const DB_NAME = 'sportscaster-seasons';
 const STORE = 'seasons';
 /** Bump when the saved shape changes; older entries are then ignored. */
-const FORMAT = 1;
+const FORMAT = 2;
 /** Leagues occasionally correct old records, so refresh now and then. */
 export const MAX_AGE_MS = 180 * 24 * 3600_000;
 

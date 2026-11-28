@@ -209,22 +209,28 @@ const statsMemo = new Map<string, Promise<IndexedPlayer[]>>();
 const STATS_IN_MEMORY = 2;
 
 type RosterRow = [id: string, name: string, position: string, headshot: string, teamIds: string[]];
-interface SavedStats { roster: RosterRow[]; cols: string[]; rows: (string | 0)[][] }
+/** Players the source itself fails to provide, per season. */
+const gaps = new Map<string, number>();
+export const seasonGap = (league: string, year: number) => gaps.get(`${league}:${year}`) ?? 0;
 
-/** Download a whole season. Rejects unless every page arrived. */
+interface SavedRoster { rows: RosterRow[]; missing: number }
+interface SavedStats { missing: number; roster: RosterRow[]; cols: string[]; rows: (string | 0)[][] }
+
+/** Download a whole season. Rejects if any request fails or more than 1% of players are unavailable. */
 function downloadSeason(sport: SportKind, league: string, year: number): Promise<IndexedPlayer[]> {
   const key = `${league}:${year}`;
   let p = inflight.get(key);
   if (!p) {
     p = (async () => {
-      const url = (page: number) =>
-        `${WEB}/${sportPath(sport)}/${league}/statistics/byathlete?isqualified=false&limit=1000&season=${year}&seasontype=2&page=${page}`;
+      const url = (limit: number, page: number) =>
+        `${WEB}/${sportPath(sport)}/${league}/statistics/byathlete?isqualified=false&limit=${limit}&season=${year}&seasontype=2&page=${page}`;
       const players: IndexedPlayer[] = [];
       let rows = 0;
+      let total = 0;
       // Pages are ~14 MB of JSON: extract what's needed and let each one go.
-      const read = async (page: number) => {
-        const d: any = await getJson(url(page));
-        if (!Array.isArray(d?.athletes)) throw new Error('Unexpected season data');
+      const read = async (limit: number, page: number): Promise<{ pages: number; count: number } | undefined> => {
+        const d: any = await getJson(url(limit, page));
+        if (!Array.isArray(d?.athletes)) return undefined; // the feed answered, but with no rows
         rows += d.athletes.length;
         const catNames = new Map<string, string[]>((d.categories ?? []).map((c: any) => [c.name, c.names ?? []]));
         for (const x of d.athletes) {
@@ -239,13 +245,26 @@ function downloadSeason(sport: SportKind, league: string, year: number): Promise
           addDerived(stats, league);
           players.push({ id: String(a.id), name: a.displayName, position: a.position?.abbreviation, headshot: a.headshot?.href, teamIds, stats });
         }
-        return { pages: (d.pagination?.pages ?? 1) as number, count: d.pagination?.count as number | undefined };
+        return { pages: d.pagination?.pages ?? 1, count: d.pagination?.count ?? d.athletes.length };
       };
-      const { pages, count } = await read(1);
-      const rest = Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2);
-      const got = await poolStrict(rest, 2, async (pg) => (await read(pg)).pages);
-      if (got.some((x) => x === undefined) || (count !== undefined && rows < count)) throw new Error(`Season ${year} is incomplete`);
-      if (isFinished(sport, year) && players.length) await persist(key, players);
+      // One bad record makes the feed return a whole page empty (e.g. NFL 2004 and
+      // 2005). Narrow it down with smaller pages so only that record is lost.
+      const readRange = async (limit: number, page: number): Promise<void> => {
+        if (await read(limit, page)) return;
+        if (limit === 1) return;
+        const size = limit / 10;
+        const first = (page - 1) * 10 + 1;
+        const subs = Array.from({ length: 10 }, (_, i) => first + i).filter((p) => (p - 1) * size < total);
+        await poolStrict(subs, 2, (p) => readRange(size, p));
+      };
+      const head = await read(1000, 1);
+      if (!head) throw new Error(`No data for ${year}`);
+      total = head.count;
+      await poolStrict(Array.from({ length: Math.max(0, head.pages - 1) }, (_, i) => i + 2), 2, (pg) => readRange(1000, pg));
+      const missing = Math.max(0, total - rows);
+      if (missing > total * 0.01) throw new Error(`Season ${year} is incomplete (${missing} of ${total} players missing)`);
+      gaps.set(key, missing);
+      if (isFinished(sport, year) && players.length) await persist(key, players, missing);
       return players;
     })().finally(() => inflight.delete(key));
     inflight.set(key, p);
@@ -256,12 +275,13 @@ function downloadSeason(sport: SportKind, league: string, year: number): Promise
 const toRow = (p: IndexedPlayer): RosterRow => [p.id, p.name, p.position ?? '', p.headshot ?? '', p.teamIds];
 const fromRow = ([id, name, position, headshot]: RosterRow): SeasonPlayer => ({ id, name, position: position || undefined, headshot: headshot || undefined });
 
-async function persist(key: string, players: IndexedPlayer[]) {
+async function persist(key: string, players: IndexedPlayer[], missing: number) {
   const roster = players.map(toRow);
   const cols = [...new Set(players.flatMap((p) => Object.keys(p.stats)))];
-  const stats: SavedStats = { roster, cols, rows: players.map((p) => cols.map((c) => p.stats[c] ?? 0)) };
+  const stats: SavedStats = { missing, roster, cols, rows: players.map((p) => cols.map((c) => p.stats[c] ?? 0)) };
   await saveSeason(`stats:${key}`, stats);
-  await saveSeason(`roster:${key}`, roster);
+  const saved: SavedRoster = { rows: roster, missing };
+  await saveSeason(`roster:${key}`, saved);
 }
 
 function groupByTeam(rows: RosterRow[]) {
@@ -294,8 +314,9 @@ function remember<T>(map: Map<string, Promise<T>>, key: string, make: () => Prom
 export function seasonRosters(sport: SportKind, league: string, year: number): Promise<Map<string, SeasonPlayer[]>> {
   const key = `${league}:${year}`;
   return remember(rosterMemo, key, async () => {
-    const saved = isFinished(sport, year) ? await loadSeason<RosterRow[]>(`roster:${key}`) : undefined;
-    return groupByTeam(saved ?? (await downloadSeason(sport, league, year)).map(toRow));
+    const saved = isFinished(sport, year) ? await loadSeason<SavedRoster>(`roster:${key}`) : undefined;
+    if (saved) gaps.set(key, saved.missing);
+    return groupByTeam(saved?.rows ?? (await downloadSeason(sport, league, year)).map(toRow));
   });
 }
 
@@ -305,6 +326,7 @@ export function seasonStats(sport: SportKind, league: string, year: number): Pro
   return remember(statsMemo, key, async () => {
     const saved = isFinished(sport, year) ? await loadSeason<SavedStats>(`stats:${key}`) : undefined;
     if (!saved) return downloadSeason(sport, league, year);
+    gaps.set(key, saved.missing);
     return saved.roster.map((r, i) => {
       const stats: Record<string, string> = {};
       saved.rows[i].forEach((v, c) => v !== 0 && (stats[saved.cols[c]] = v));
