@@ -17,6 +17,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2.7.6" }
 
+[features]
+# Enables remote WebView inspection in release builds. Used only for CI preview
+# builds (manual workflow runs) so they can be tested and screenshotted on a
+# device; tagged releases never enable it.
+devtools = ["tauri/devtools"]
+
 [dependencies]
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
