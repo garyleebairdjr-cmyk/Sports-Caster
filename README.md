@@ -12,9 +12,15 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>⬇ Download the latest release</b></a> ·
+  <a href="https://garyleebairdjr-cmyk.github.io/Sports-Caster/">Website</a> ·
   <a href="../../wiki">Wiki</a> ·
   <a href="#installing">Install guide</a> ·
   <a href="#building-from-source">Build from source</a>
+</p>
+
+<p align="center">
+  <a href="https://garyleebairdjr-cmyk.github.io/Sports-Caster/"><img src="site/poster.jpg" width="640" alt="Watch the 72-second introduction to Sports Caster"></a><br>
+  <a href="https://garyleebairdjr-cmyk.github.io/Sports-Caster/">Watch the introduction (72 seconds)</a>
 </p>
 
 ---
@@ -232,7 +238,7 @@ src-tauri/      Rust shell (Tauri 2): window, native HTTP client, opener
 - Scores, stats, rosters, logos and headshots come from ESPN's public JSON endpoints; Olympic data comes from Wikipedia. Both are unofficial, keyless sources that can change without notice.
 - Historical rosters for US leagues are reconstructed from each season's statistics. A player traded mid‑season is listed under the team they finished with.
 - Very old seasons (roughly pre‑2000 for US leagues, pre‑2003 for soccer) may be incomplete or time out.
-- Team names, logos and marks are the property of their respective owners. Sports Caster is an independent project, not affiliated with or endorsed by ESPN, any league, team or the IOC.
+- Sports Caster is an independent project. It is not affiliated with, sponsored by or endorsed by ESPN, any league, team or player, or the International Olympic Committee. All names, logos and images belong to their owners.
 
 ## License
 
