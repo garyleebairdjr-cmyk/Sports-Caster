@@ -37,6 +37,13 @@
   <img src="docs/screenshots/android/player.png" width="19%" alt="Android: player page">
   <img src="docs/screenshots/android/explorer-career.png" width="19%" alt="Android: Explorer career history">
 </p>
+<p align="center">
+  <img src="docs/screenshots/android/leaders-2016.png" width="19%" alt="Android: 2016 MLB leaders">
+  <img src="docs/screenshots/android/team-2015.png" width="19%" alt="Android: Chiefs 2015 season">
+  <img src="docs/screenshots/android/explorer-connect.png" width="19%" alt="Android: Explorer connecting two players">
+  <img src="docs/screenshots/android/olympics.png" width="19%" alt="Android: Olympics">
+  <img src="docs/screenshots/android/standings.png" width="19%" alt="Android: league table">
+</p>
 
 ## What's inside
 
@@ -157,7 +164,7 @@ In the EU, iOS 17.4+ supports alternative marketplaces (such as AltStore PAL). I
 
 ### Always up to date, without reinstalling
 
-All scores and stats are fetched live, so new games, seasons and stat columns appear automatically. Leagues, leader categories, Olympic Games and announcements come from [`remote/config.json`](remote/config.json), which the app downloads at startup. Edit that file on GitHub to add a league or a stat for every user, with no new release needed. See the [Remote configuration](../../wiki/Remote-Configuration) wiki page. When a new version *is* released, the app shows an "update available" banner.
+All scores and stats are fetched live, so new games, seasons and stat columns appear automatically. Live games refresh every 15–20 seconds, coming back to the app refreshes anything more than a minute old, and on phones you can **pull down to refresh** any screen. Leagues, leader categories, Olympic Games and announcements come from [`remote/config.json`](remote/config.json), which the app downloads at startup. Edit that file on GitHub to add a league or a stat for every user, with no new release needed. See the [Remote configuration](../../wiki/Remote-Configuration) wiki page. When a new version *is* released, the app shows an "update available" banner.
 
 ---
 
