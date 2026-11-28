@@ -9,6 +9,11 @@ A screen‑by‑screen guide. Desktop and phone versions work the same way; on p
   <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/olympics.png" width="19%" alt="Olympics">
   <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/explorer-career.png" width="19%" alt="Explorer">
 </p>
+<p>
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/leaders-2016.png" width="19%" alt="2016 MLB leaders">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/team-2015.png" width="19%" alt="Chiefs 2015 season">
+  <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/docs/screenshots/android/explorer-connect.png" width="19%" alt="Explorer: Brady and Gronkowski">
+</p>
 
 ### Home
 A greeting with today's date, a global player search, live games across all featured leagues, games for the teams you follow, and NFL/soccer headlines.
@@ -18,6 +23,11 @@ Every competition for the sport with live counts, plus each league's current sla
 
 ### League pages
 - **Scores:** a daily scoreboard (weekly, Tuesday to Monday, for American football). Live games refresh automatically every 20 seconds.
+
+### Staying current
+- Live scores update every 20 seconds and live game pages every 15 seconds; other screens load fresh data when you open them.
+- **Coming back to the app** (switching back on your phone, or restoring or clicking back into the desktop window) refreshes anything older than a minute. Past seasons never change, so they aren't re-downloaded.
+- **Pull to refresh** on phones and tablets: drag down from the top of any screen and let go when it says *Release to refresh*.
   - **‹ ›** step one day (or one week). Click the date to pick an exact day.
   - The **month** and **year** dropdowns jump straight to any month from 1970 to next year, so going back to, say, November 1985 takes two clicks. The day of the month is kept where possible.
   - **Today** returns to the current day or week.
