@@ -2,7 +2,7 @@
 
 Android lets you install apps from outside the Play Store once you give one app (usually your browser or Files app) permission to do so. This takes about two minutes.
 
-**You need:** Android 7.0 or newer, about 30 MB free, and an internet connection.
+**You need:** Android 7.0 or newer, enough free space for the download (the size is shown next to the file on the Releases page), and an internet connection.
 
 ## Step 1: Download the APK on your phone
 1. On the phone, open the repository's **Releases** page (`…/releases/latest`) in Chrome, Samsung Internet, Firefox or any browser.
