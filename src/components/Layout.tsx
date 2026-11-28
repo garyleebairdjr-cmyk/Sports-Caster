@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeft, Download, Home, Medal, Megaphone, Menu, Moon, Monitor, Sparkles, Star, Sun, X } from 'lucide-react';
 import { LEAGUES, SPORT_GROUPS, type SportKind } from '../config/leagues';
@@ -6,6 +6,7 @@ import { usePrefs } from '../lib/prefs';
 import { useRemoteConfig } from '../config/remote';
 import { openExternal } from '../lib/external';
 import { Img, LeagueLogo } from './ui';
+import { PullToRefresh } from './PullToRefresh';
 
 export const SPORT_ICON: Record<SportKind | 'olympics', string> = {
   soccer: '⚽',
@@ -143,6 +144,7 @@ function Notices() {
 
 export function Layout() {
   const [drawer, setDrawer] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   const loc = useLocation();
   const nav = useNavigate();
   useEffect(() => {
@@ -187,7 +189,8 @@ export function Layout() {
             <Sparkles size={21} />
           </button>
         </header>
-        <main className="main">
+        <main className="main" ref={mainRef}>
+          <PullToRefresh scrollRef={mainRef} />
           <Notices />
           <Outlet />
         </main>

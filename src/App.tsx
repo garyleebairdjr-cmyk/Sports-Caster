@@ -1,8 +1,10 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from './lib/queryClient';
 import { Layout } from './components/Layout';
 import { PrefsProvider } from './lib/prefs';
 import { ConfigProvider, useRemoteConfig } from './config/remote';
+import { setupResumeRefresh } from './lib/refresh';
 import { Home, SportPage } from './pages/Home';
 import { LeagueLayout, LeagueLeaders, LeagueNews, LeagueScores, LeagueStandings, LeagueTeams } from './pages/league';
 import { GamePage } from './pages/GamePage';
@@ -11,16 +13,9 @@ import { PlayerPage } from './pages/PlayerPage';
 import { GamesPage, NocPage, OlympicsHome } from './pages/Olympics';
 import { ExploreConnect, ExploreHome, ExplorePlayer, ExploreRoster } from './pages/Explore';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 60_000,
-      gcTime: 30 * 60_000,
-      retry: 2,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
+
+
+setupResumeRefresh(queryClient);
 
 export default function App() {
   return (
