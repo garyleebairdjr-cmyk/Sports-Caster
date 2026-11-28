@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, GitBranch, History, Lightbulb, Search, Shuffle, Sparkles, Users, X } from 'lucide-react';
 import {
-  connectPlayers, fetchCareer, fetchSeasonRoster, whereAreTheyNow, leagueName, resolvePlayers, searchPlayers, seasonLabel, teamKey,
+  connectPlayers, fetchCareer, forgetSeasons, fetchSeasonRoster, whereAreTheyNow, leagueName, resolvePlayers, searchPlayers, seasonGap, seasonLabel, teamKey,
   teammateGraph, yearRanges, type Career, type PlayerHit, type SeasonPlayer, type Teammate,
 } from '../api/history';
 import { fetchTeams } from '../api/espn';
 import { LEAGUES, SPORT_GROUPS, type SportKind } from '../config/leagues';
+import { clearSaved, savedInfo } from '../lib/seasonStore';
 import { Avatar, Empty, ErrorState, Img, Section, Spinner, Tabs } from '../components/ui';
 import { SPORT_ICON } from '../components/Layout';
 
@@ -146,6 +147,29 @@ const IDEAS: { label: string; to: string; sport: SportKind }[] = [
   { label: 'Who links Patrick Mahomes and Aaron Rodgers?', to: '/explore/connect?sport=football&aLeague=nfl&a=3139477&bLeague=nfl&b=8439', sport: 'football' },
 ];
 
+/** What past-season data is kept on this device, with a way to remove it. */
+function SavedSeasons() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['savedSeasons'], queryFn: savedInfo, staleTime: 0 });
+  if (!q.data?.entries) return null;
+  const mb = q.data.bytes / 1e6;
+  return (
+    <div className="card row between wrap gap">
+      <span className="muted small">Past seasons saved on this device: {mb < 0.1 ? 'under 0.1' : mb.toFixed(1)} MB. They load without downloading again.</span>
+      <button
+        className="btn ghost sm"
+        onClick={async () => {
+          await clearSaved();
+          forgetSeasons();
+          await qc.invalidateQueries({ queryKey: ['savedSeasons'] });
+        }}
+      >
+        Clear saved seasons
+      </button>
+    </div>
+  );
+}
+
 export function ExploreHome() {
   const nav = useNavigate();
   return (
@@ -185,6 +209,7 @@ export function ExploreHome() {
           ))}
         </div>
       </Section>
+      <SavedSeasons />
     </div>
   );
 }
@@ -500,6 +525,7 @@ export function ExploreRoster() {
   const [progress, setProgress] = useState<{ d: number; t: number } | null>(null);
   const [now, setNow] = useState<Map<string, { team?: string; active: boolean }> | null>(null);
   const [nowProgress, setNowProgress] = useState<{ d: number; t: number } | null>(null);
+  const [nowError, setNowError] = useState<unknown>();
   const [filter, setFilter] = useState('');
 
   const teams = useQuery({ queryKey: ['teams', league.key], queryFn: () => fetchTeams(league), staleTime: 6 * 3600_000 });
@@ -516,7 +542,7 @@ export function ExploreRoster() {
     enabled: !!teamId,
     staleTime: Infinity,
   });
-  useEffect(() => setNow(null), [teamId, season, league.key]);
+  useEffect(() => { setNow(null); setNowError(undefined); }, [teamId, season, league.key]);
 
   const update = (patch: Record<string, string | undefined>) => {
     const next: Record<string, string> = { sport, league: league.espnLeague, team: teamId, season: String(season) };
@@ -537,9 +563,12 @@ export function ExploreRoster() {
   }, [list]);
 
   const runNow = async () => {
+    setNowError(undefined);
     setNowProgress({ d: 0, t: roster.data?.length ?? 0 });
     try {
       setNow(await whereAreTheyNow(sport, league.espnLeague, (roster.data ?? []).map((r) => r.id), (d, t) => setNowProgress({ d, t })));
+    } catch (e) {
+      setNowError(e);
     } finally {
       setNowProgress(null);
     }
@@ -619,7 +648,10 @@ export function ExploreRoster() {
               <strong>
                 {team?.name} · {seasonLabel(sport, season)}
               </strong>
-              <span className="muted small">{roster.data.length} players</span>
+              <span className="muted small">
+                {roster.data.length} players
+                {seasonGap(league.espnLeague, season) > 0 && ` · the data source is missing ${seasonGap(league.espnLeague, season)} player${seasonGap(league.espnLeague, season) > 1 ? 's' : ''} league-wide this season`}
+              </span>
             </div>
             <label className="search">
               <Search size={15} />
@@ -633,6 +665,7 @@ export function ExploreRoster() {
             )}
           </div>
           {nowProgress && <Progress done={nowProgress.d} total={nowProgress.t} label="Tracing current teams" />}
+          {nowError && !nowProgress ? <ErrorState error={nowError} onRetry={runNow} /> : null}
           {now && (
             <div className="insights card">
               <Lightbulb size={18} className="accent" />
