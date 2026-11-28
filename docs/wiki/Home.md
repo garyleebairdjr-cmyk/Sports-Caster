@@ -2,6 +2,11 @@
   <img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/assets/logo.png" width="180" alt="Sports Caster">
 </p>
 
+<p align="center">
+  <a href="https://garyleebairdjr-cmyk.github.io/Sports-Caster/"><img src="https://raw.githubusercontent.com/garyleebairdjr-cmyk/Sports-Caster/main/site/poster.jpg" width="560" alt="Watch the 72-second introduction"></a><br>
+  <a href="https://garyleebairdjr-cmyk.github.io/Sports-Caster/">Watch the introduction (72 seconds)</a> · <a href="https://garyleebairdjr-cmyk.github.io/Sports-Caster/">Website and downloads</a>
+</p>
+
 <h1 align="center">Sports Caster</h1>
 
 <p align="center">
