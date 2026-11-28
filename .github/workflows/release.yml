@@ -171,7 +171,8 @@ jobs:
           cd src-tauri/gen/apple
           # The generated "Build Rust Code" phase needs a live `tauri ios build`; the library is already built.
           PBX=$(ls -d *.xcodeproj)/project.pbxproj
-          perl -0pi -e 's/shellScript = "[^"]*tauri ios xcode-script[^"]*";/shellScript = "true";/g' "$PBX"
+          perl -0pi -e 's/shellScript = "(?:[^"\\]|\\.)*?xcode-script(?:[^"\\]|\\.)*";/shellScript = "true";/g' "$PBX"
+          if grep -q "xcode-script" "$PBX"; then echo "::error::Could not disable the Build Rust Code phase"; grep -n "xcode-script" "$PBX"; exit 1; fi
           SCHEME=$(xcodebuild -list -json | python3 -c "import json,sys;print([s for s in json.load(sys.stdin)['project']['schemes'] if s.endswith('_iOS')][0])")
           xcodebuild -scheme "$SCHEME" -configuration release -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/app.xcarchive" archive ARCHS=arm64 \
