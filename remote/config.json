@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "updated": "2026-11-28",
+  "leagues": [],
+  "removeLeagues": [],
+  "featured": ["nfl", "epl", "mlb", "laliga", "ucl", "ncaaf", "mls", "bundesliga", "seriea"],
+  "olympics": []
+}

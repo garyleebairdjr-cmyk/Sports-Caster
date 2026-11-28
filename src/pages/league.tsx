@@ -5,6 +5,9 @@ import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, Search } from 'l
 import { fetchLeaders, fetchNews, fetchScoreboard, fetchStandings, fetchTeams, type StandingsTable, type TeamRef } from '../api/espn';
 import { getLeague, type League } from '../config/leagues';
 import { addDays, dayLabel, parseYmd, timeAgo, weekWindow, ymd } from '../lib/format';
+import { currentSeason, seasonLabel, seasonYears } from '../lib/seasons';
+import { seasonLeaders } from '../api/history';
+import { LEADER_DEFS } from '../config/leaders';
 import { openExternal } from '../lib/external';
 import { GameCard } from '../components/GameCard';
 import { DataTable, type Column } from '../components/StatTable';
@@ -285,35 +288,74 @@ export function LeagueTeams() {
 
 // ── Leaders ───────────────────────────────────────────────────────────────
 
+export function SeasonSelect({ sport, value, onChange, floor }: { sport: League['sport']; value?: number; onChange: (y: number | undefined) => void; floor?: number }) {
+  const cur = currentSeason(sport);
+  return (
+    <label className="row gap-sm">
+      <span className="muted small">Season</span>
+      <select className="select season-select" value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)} aria-label="Season">
+        <option value="">Current ({seasonLabel(sport, cur)})</option>
+        {seasonYears(sport, floor).filter((y) => y !== cur).map((y) => (
+          <option key={y} value={y}>
+            {seasonLabel(sport, y)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function LeagueLeaders() {
   const { league } = useLeagueCtx();
+  const [params, setParams] = useSearchParams();
+  const season = Number(params.get('season')) || undefined;
   const teams = useTeams(league);
   const byId = useMemo(() => new Map<string, TeamRef>((teams.data ?? []).map((t) => [t.id, t])), [teams.data]);
-  const q = useQuery({ queryKey: ['leaders', league.key, byId.size], queryFn: () => fetchLeaders(league, byId), enabled: !teams.isLoading });
-  if (q.isLoading || teams.isLoading) return <SkeletonGrid count={6} height={320} />;
-  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
-  if (!q.data?.length) return <Empty title="No statistical leaders available" />;
+  const q = useQuery({
+    queryKey: ['leaders', league.key, season ?? 'current', byId.size],
+    enabled: !teams.isLoading,
+    staleTime: season ? Infinity : 10 * 60_000,
+    queryFn: async () => {
+      if (!season) return fetchLeaders(league, byId);
+      const cats = await seasonLeaders(league.sport, league.espnLeague, season, LEADER_DEFS[league.sport]);
+      return cats.map((c) => ({ name: c.name, leaders: c.leaders.map((x) => ({ ...x, team: x.teamId ? byId.get(x.teamId) : undefined })) }));
+    },
+  });
   return (
-    <div className="grid-leaders">
-      {q.data.map((c) => (
-        <div className="card leader-card" key={c.name}>
-          <h3>{c.name}</h3>
-          <ol>
-            {c.leaders.map((p) => (
-              <li key={p.athleteId + p.rank} className={p.rank === 1 ? 'top' : ''}>
-                <span className="lr-rank">{p.rank}</span>
-                {p.rank === 1 && p.headshot ? <Img src={p.headshot} className="lr-head" /> : <TeamLogo team={p.team} size={22} />}
-                <Link to={`/league/${league.key}/player/${p.athleteId}`} className="lr-name truncate">
-                  {p.name}
-                  <span className="muted tiny"> {p.position} {p.team?.abbreviation}</span>
-                </Link>
-                <span className="lr-val">{p.value}</span>
-              </li>
-            ))}
-          </ol>
+    <>
+      <div className="toolbar">
+        <SeasonSelect sport={league.sport} value={season} onChange={(y) => setParams(y ? { season: String(y) } : {}, { replace: true })} />
+        {season && <span className="muted small">Regular season · rate stats require a qualifying number of at-bats, innings or attempts</span>}
+      </div>
+      {q.isLoading || teams.isLoading ? (
+        season ? <Spinner label={`Compiling ${seasonLabel(league.sport, season)} leaders`} /> : <SkeletonGrid count={6} height={320} />
+      ) : q.error ? (
+        <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      ) : !q.data?.length ? (
+        <Empty title="No statistical leaders available for this season" />
+      ) : (
+        <div className="grid-leaders">
+          {q.data.map((c) => (
+            <div className="card leader-card" key={c.name}>
+              <h3>{c.name}</h3>
+              <ol>
+                {c.leaders.map((p) => (
+                  <li key={p.athleteId + p.rank} className={p.rank === 1 ? 'top' : ''}>
+                    <span className="lr-rank">{p.rank}</span>
+                    {p.rank === 1 && p.headshot ? <Img src={p.headshot} className="lr-head" /> : <TeamLogo team={p.team} size={22} />}
+                    <Link to={`/league/${league.key}/player/${p.athleteId}`} className="lr-name truncate">
+                      {p.name}
+                      <span className="muted tiny"> {p.position} {p.team?.abbreviation}</span>
+                    </Link>
+                    <span className="lr-val">{p.value}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    </>
   );
 }
 

@@ -1,7 +1,8 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import pkg from './package.json' with { type: 'json' };
 
-const ALLOWED_HOSTS = /(^|\.)(espn\.com|espncdn\.com|wikipedia\.org)$/;
+const ALLOWED_HOSTS = /(^|\.)(espn\.com|espncdn\.com|wikipedia\.org|githubusercontent\.com|api\.github\.com)$/;
 
 /**
  * Dev-only CORS proxy: some ESPN endpoints omit CORS headers. The packaged
@@ -36,6 +37,7 @@ function devProxy(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), devProxy()],
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   clearScreen: false,
   server: { port: 5173, strictPort: true },
   envPrefix: ['VITE_', 'TAURI_ENV_'],

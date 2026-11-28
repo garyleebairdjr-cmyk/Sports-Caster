@@ -16,3 +16,4 @@
 - [[Troubleshooting]]
 - [[Building from source|Building-from-Source]]
 - [[Data sources|Data-Sources]]
+- [[Remote configuration|Remote-Configuration]]

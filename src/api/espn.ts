@@ -52,6 +52,8 @@ export interface Game {
   city?: string;
   broadcast?: string;
   note?: string;
+  /** Playoff / postseason game */
+  postseason?: boolean;
   home: Competitor;
   away: Competitor;
   leaders: { label: string; athlete: string; value: string; headshot?: string; teamId?: string }[];
@@ -588,9 +590,63 @@ function soccerGroup(pos?: string) {
   return 'Players';
 }
 
-export async function fetchTeamSchedule(l: League, id: string): Promise<Game[]> {
-  const d = await getJson(`${base(l)}/teams/${id}/schedule`);
-  return (d.events ?? []).map(toGame);
+export async function fetchTeamSchedule(l: League, id: string, season?: number): Promise<Game[]> {
+  const q = season ? `?season=${season}` : '';
+  const d = await getJson(`${base(l)}/teams/${id}/schedule${q}`);
+  const games: Game[] = (d.events ?? []).map(toGame);
+  // American football & baseball: add the postseason when viewing a past season.
+  if (season && l.sport !== 'soccer') {
+    try {
+      const post = await getJson(`${base(l)}/teams/${id}/schedule?season=${season}&seasontype=3`);
+      for (const g of (post.events ?? []).map(toGame) as Game[]) if (!games.some((x) => x.id === g.id)) games.push({ ...g, postseason: true, note: g.note ?? 'Postseason' });
+    } catch {
+      /* no postseason */
+    }
+  }
+  return games.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Season summary computed from a team's completed games. */
+export function summarizeSeason(games: Game[], teamId: string, sport: string) {
+  let w = 0, l = 0, t = 0, hw = 0, hl = 0, ht = 0, aw = 0, al = 0, at = 0, pf = 0, pa = 0, played = 0, pw = 0, pl = 0;
+  for (const g of games) {
+    if (g.state !== 'post') continue;
+    if (g.postseason) {
+      const us = g.home.team.id === teamId ? g.home : g.away;
+      if (us.winner) pw++;
+      else pl++;
+      continue;
+    }
+    const us = g.home.team.id === teamId ? g.home : g.away;
+    const them = us === g.home ? g.away : g.home;
+    const a = parseFloat(us.score ?? ''), b = parseFloat(them.score ?? '');
+    if (isNaN(a) || isNaN(b)) continue;
+    played++;
+    pf += a;
+    pa += b;
+    const home = us.homeAway === 'home';
+    if (us.winner || (!them.winner && a > b)) { w++; home ? hw++ : aw++; }
+    else if (them.winner || b > a) { l++; home ? hl++ : al++; }
+    else { t++; home ? ht++ : at++; }
+  }
+  const rec = (W: number, L: number, T: number) => (sport === 'soccer' ? `${W}-${T}-${L}` : T ? `${W}-${L}-${T}` : `${W}-${L}`);
+  const pts = sport === 'soccer' ? 'Goals' : sport === 'baseball' ? 'Runs' : 'Points';
+  if (!played) return undefined;
+  return {
+    record: rec(w, l, t),
+    stats: [
+      { label: 'Overall', value: rec(w, l, t) },
+      { label: 'Home', value: rec(hw, hl, ht) },
+      { label: 'Away', value: rec(aw, al, at) },
+      ...(sport === 'soccer' ? [{ label: 'Points', value: String(w * 3 + t) }] : [{ label: 'Win %', value: (w / played + (t / played) / 2).toFixed(3).replace(/^0/, '') }]),
+      { label: `${pts} for`, value: String(pf) },
+      { label: `${pts} against`, value: String(pa) },
+      { label: 'Differential', value: (pf - pa > 0 ? '+' : '') + (pf - pa) },
+      { label: `Avg. ${pts.toLowerCase()} for`, value: (pf / played).toFixed(1) },
+      { label: 'Games played', value: String(played) },
+      ...(pw + pl ? [{ label: 'Postseason', value: `${pw}-${pl}` }] : []),
+    ],
+  };
 }
 
 // ── Athletes ──────────────────────────────────────────────────────────────
@@ -690,27 +746,36 @@ export async function fetchAthleteStats(l: League, id: string, category?: string
   };
 }
 
-export async function fetchAthleteGameLog(l: League, id: string): Promise<StatTable | undefined> {
+export interface GameLog extends StatTable {
+  seasons: { value: string; label: string }[];
+  season?: string;
+}
+
+/** A player's game log for a season (defaults to the most recent), with the seasons available. */
+export async function fetchAthleteGameLog(l: League, id: string, season?: string): Promise<GameLog | undefined> {
   try {
-    const o = await getJson(`${COMMON}/${l.espnSport}/${l.espnLeague}/athletes/${id}/overview`);
-    const gl = o.gameLog;
-    if (!gl?.statistics?.[0]) return undefined;
-    const s = gl.statistics[0];
-    const events = gl.events ?? {};
-    return {
-      title: 'Recent games',
-      labels: s.labels ?? [],
-      descriptions: s.displayNames,
-      rows: (s.events ?? []).map((e: any) => {
-        const ev = events[e.eventId] ?? {};
-        const opp = ev.opponent?.abbreviation ?? '';
-        return {
-          label: ev.gameDate ? new Date(ev.gameDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '',
-          sublabel: `${ev.atVs ?? ''} ${opp} ${ev.gameResult ?? ''} ${ev.score ?? ''}`.trim(),
-          values: e.stats ?? [],
-        };
-      }),
-    };
+    const d = await getJson(`${COMMON}/${l.espnSport}/${l.espnLeague}/athletes/${id}/gamelog${season ? `?season=${season}` : ''}`);
+    const sf = (d.filters ?? []).find((f: any) => f.name === 'season');
+    const seasons = (sf?.options ?? []).map((o: any) => ({ value: String(o.value), label: o.displayValue }));
+    const events = d.events ?? {};
+    const rows: StatTable['rows'] = [];
+    // Regular season first, then postseason; skip preseason.
+    const types: any[] = (d.seasonTypes ?? []).filter((t: any) => !/pre/i.test(t.displayName ?? ''));
+    types.sort((a, b) => Number(/post/i.test(a.displayName)) - Number(/post/i.test(b.displayName)));
+    for (const t of types) {
+      for (const c of t.categories ?? []) {
+        for (const e of c.events ?? []) {
+          const ev = events[e.eventId] ?? {};
+          rows.push({
+            label: ev.gameDate ? new Date(ev.gameDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '',
+            sublabel: `${ev.atVs ?? ''} ${ev.opponent?.abbreviation ?? ''} ${ev.gameResult ?? ''} ${ev.score ?? ''}${/post/i.test(t.displayName) ? ' · Playoffs' : ''}`.trim(),
+            values: e.stats ?? [],
+          });
+        }
+      }
+    }
+    if (!rows.length && !seasons.length) return undefined;
+    return { title: 'Game log', labels: d.labels ?? [], descriptions: d.displayNames, rows, seasons, season: sf?.value ? String(sf.value) : season };
   } catch {
     return undefined;
   }

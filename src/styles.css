@@ -556,3 +556,11 @@ a.team-cell:hover, .player-cell:hover .pc-name { color: var(--accent); }
   .psearch-bar { flex-direction: column; }
   .compare-row { grid-template-columns: 58px 1fr 58px; }
 }
+
+/* ── Notices ────────────────────────────────────────────────────────────── */
+.notices { max-width: 1280px; margin: 0 auto; padding: 16px 32px 0; display: flex; flex-direction: column; gap: 8px; }
+.notice { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); color: var(--text); font-weight: 500; }
+.notice > svg { color: var(--accent); flex-shrink: 0; }
+.grow-text { flex: 1; min-width: 0; }
+.season-select { min-width: 160px; }
+@media (max-width: 860px) { .notices { padding: 12px 16px 0; } }

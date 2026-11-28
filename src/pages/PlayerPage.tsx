@@ -11,9 +11,10 @@ export function PlayerPage() {
   const { lg, id } = useParams();
   const league = getLeague(lg);
   const [category, setCategory] = useState<string>();
+  const [logSeason, setLogSeason] = useState<string>();
   const a = useQuery({ queryKey: ['athlete', lg, id], queryFn: () => fetchAthlete(league!, id!), enabled: !!league });
   const st = useQuery({ queryKey: ['athleteStats', lg, id, category], queryFn: () => fetchAthleteStats(league!, id!, category), enabled: !!league });
-  const log = useQuery({ queryKey: ['athleteLog', lg, id], queryFn: () => fetchAthleteGameLog(league!, id!), enabled: !!league });
+  const log = useQuery({ queryKey: ['athleteLog', lg, id, logSeason ?? 'latest'], queryFn: () => fetchAthleteGameLog(league!, id!, logSeason), enabled: !!league, placeholderData: (prev) => prev });
   if (!league) return <Navigate to="/" replace />;
   if (a.isLoading) return <Spinner label="Loading player" />;
   if (a.error) return <ErrorState error={a.error} onRetry={() => a.refetch()} />;
@@ -76,16 +77,37 @@ export function PlayerPage() {
         </Section>
       )}
 
-      {log.data && log.data.rows.length > 0 && (
-        <Section title="Recent games">
-          <div className="card flush">
-            <ArrayTable
-              labels={log.data.labels}
-              descriptions={log.data.descriptions}
-              firstHeader="Game"
-              rows={log.data.rows.map((r, i) => ({ key: String(i), first: <span className="player-cell"><span>{r.label}</span><span className="muted tiny">{r.sublabel}</span></span>, values: r.values }))}
-            />
-          </div>
+      {log.data && (log.data.rows.length > 0 || log.data.seasons.length > 0) && (
+        <Section
+          title="Game log"
+          action={
+            log.data.seasons.length > 1 ? (
+              <label className="row gap-sm">
+                <span className="muted small">Season</span>
+                <select className="select season-select" value={logSeason ?? log.data.season ?? ''} onChange={(e) => setLogSeason(e.target.value)} aria-label="Game log season">
+                  {log.data.seasons.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : undefined
+          }
+        >
+          {log.isFetching && <span className="muted small">Loading…</span>}
+          {log.data.rows.length ? (
+            <div className="card flush">
+              <ArrayTable
+                labels={log.data.labels}
+                descriptions={log.data.descriptions}
+                firstHeader="Game"
+                rows={log.data.rows.map((r, i) => ({ key: String(i), first: <span className="player-cell"><span>{r.label}</span><span className="muted tiny">{r.sublabel}</span></span>, values: r.values }))}
+              />
+            </div>
+          ) : (
+            <Empty title="No games logged for this season" />
+          )}
         </Section>
       )}
 

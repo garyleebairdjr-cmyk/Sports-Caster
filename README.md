@@ -36,9 +36,10 @@
 | **Scores** | Daily (or weekly for American football) scoreboards with team logos, live status, auto‑refresh during games, and a date picker that jumps to the next or previous match day. |
 | **Game centre** | Scorebug in team colours, period‑by‑period line score (R/H/E for baseball), side‑by‑side team stats, full player box scores, key events/scoring timeline, win‑probability chart, venue, attendance and officials. |
 | **Standings** | League tables and divisions with qualification/relegation colour keys, sortable columns and past seasons. |
+| **Any season** | Season dropdowns on standings, leaders, team pages (record, splits, results, roster) and player game logs, back to 2000. |
 | **Teams** | Every team with its crest, team colours, record, form guide, schedule, roster and season KPIs. Follow teams to pin them to the sidebar and the home screen. |
-| **Players** | Headshot, bio, current‑season summary, recent game log and season‑by‑season career statistics. |
-| **Leaders** | Statistical leaders for the NFL, college football and MLB. |
+| **Players** | Headshot, bio, current‑season summary, game log for any season, and season‑by‑season career statistics. |
+| **Leaders** | Statistical leaders for the NFL, college football and MLB, for the current or any past season. |
 | **Explorer** | Search any player (active *or* retired) and see every team they played for and when, browse any team's roster for a past season, see "where are they now", and connect two players: direct teammates, shared franchises, or the bridge players who played with both. |
 | **Olympics** | Every Summer Games since 1896 and Winter Games since 1924: host facts, emblem, full medal table with flags, all‑time tables, and per‑nation medals by sport and medalist lists. |
 | **News** | Latest headlines per league. |
@@ -145,6 +146,10 @@ In the EU, iOS 17.4+ supports alternative marketplaces (such as AltStore PAL). I
 - **Any distro (AppImage):** `chmod +x sports-caster_*.AppImage && ./sports-caster_*.AppImage`
   If it complains about FUSE: `sudo apt install libfuse2` (Ubuntu 22.04+: `libfuse2t64`) or run with `--appimage-extract-and-run`.
 
+### Always up to date, without reinstalling
+
+All scores and stats are fetched live, so new games, seasons and stat columns appear automatically. Leagues, leader categories, Olympic Games and announcements come from [`remote/config.json`](remote/config.json), which the app downloads at startup. Edit that file on GitHub to add a league or a stat for every user, with no new release needed. See the [Remote configuration](../../wiki/Remote-Configuration) wiki page. When a new version *is* released, the app shows an "update available" banner.
+
 ---
 
 ## Using the Explorer
@@ -171,6 +176,7 @@ npm ci
 npm run dev          # browser preview at http://localhost:5173 (uses a dev CORS proxy)
 npx tauri dev        # native desktop window with hot reload
 npx tauri build      # installers for the current OS → src-tauri/target/release/bundle/
+npm test             # unit tests
 ```
 
 **Android:** install Android Studio (SDK + NDK), set `ANDROID_HOME` and `NDK_HOME`, then:
@@ -197,7 +203,9 @@ src/
   components/   layout, game cards, sortable tables, UI primitives
   pages/        Home, League (scores/standings/teams/leaders/news), Game, Team,
                 Player, Explore (career/roster/connect), Olympics
-  config/       leagues.ts: add a competition by adding one line
+  config/       leagues.ts, leaders.ts (built-in defaults), remote.tsx (over-the-air config)
+remote/         config.json, fetched by every installed app at startup
+tests/          unit tests (npm test)
 src-tauri/      Rust shell (Tauri 2): window, native HTTP client, opener
 ```
 
