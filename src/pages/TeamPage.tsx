@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { History, Star } from 'lucide-react';
-import { fetchRoster, fetchTeam, fetchTeamSchedule, type Game, type RosterPlayer } from '../api/espn';
+import { fetchRoster, fetchTeam, fetchTeamSchedule, summarizeSeason, type Game, type RosterPlayer } from '../api/espn';
+import { fetchSeasonRoster } from '../api/history';
+import { seasonLabel } from '../lib/seasons';
+import { SeasonSelect } from './league';
 import { getLeague, type League } from '../config/leagues';
 import { fmtDate, fmtTime } from '../lib/format';
 import { usePrefs } from '../lib/prefs';
@@ -95,17 +98,29 @@ export function TeamPage() {
   const { lg, id } = useParams();
   const league = getLeague(lg);
   const [tab, setTab] = useState<'overview' | 'schedule' | 'roster'>('overview');
+  const [params, setParams] = useSearchParams();
+  const season = Number(params.get('season')) || undefined;
   const { isFavorite, toggleFavorite } = usePrefs();
   const team = useQuery({ queryKey: ['team', lg, id], queryFn: () => fetchTeam(league!, id!), enabled: !!league });
-  const sched = useQuery({ queryKey: ['schedule', lg, id], queryFn: () => fetchTeamSchedule(league!, id!), enabled: !!league });
-  const roster = useQuery({ queryKey: ['roster', lg, id], queryFn: () => fetchRoster(league!, id!), enabled: !!league && tab === 'roster' });
+  const sched = useQuery({ queryKey: ['schedule', lg, id, season ?? 'current'], queryFn: () => fetchTeamSchedule(league!, id!, season), enabled: !!league });
+  const roster = useQuery({
+    queryKey: ['roster', lg, id, season ?? 'current'],
+    queryFn: async () => {
+      if (!season) return fetchRoster(league!, id!);
+      const list = await fetchSeasonRoster(league!.sport, league!.espnLeague, season, id!);
+      const players: RosterPlayer[] = list.map((p) => ({ id: p.id, name: p.name, position: p.position, jersey: p.jersey, headshot: p.headshot, group: p.position || 'Players' }));
+      return { players, coach: undefined as string | undefined };
+    },
+    enabled: !!league && tab === 'roster',
+  });
   if (!league) return <Navigate to="/" replace />;
   if (team.isLoading) return <Spinner label="Loading team" />;
   if (team.error) return <ErrorState error={team.error} onRetry={() => team.refetch()} />;
   const t = team.data!;
   const fav = isFavorite(league.key, t.team.id);
   const games = sched.data ?? [];
-  const recent = games.filter((g) => g.state === 'post').slice(-5).reverse();
+  const summary = season ? summarizeSeason(games, t.team.id, league.sport) : undefined;
+  const recent = games.filter((g) => g.state === 'post').slice(season ? -8 : -5).reverse();
   const upcoming = games.filter((g) => g.state !== 'post').slice(0, 4);
   const form = games.filter((g) => g.state === 'post').slice(-5).map((g) => {
     const us = g.home.team.id === t.team.id ? g.home : g.away;
@@ -123,8 +138,17 @@ export function TeamPage() {
           </Link>
           <h1>{t.team.name}</h1>
           <div className="hero-meta">
-            {t.records[0] && <span className="big-record">{t.records[0].summary}</span>}
-            {t.standingSummary && <span>{t.standingSummary}</span>}
+            {season ? (
+              <>
+                {summary && <span className="big-record">{summary.record}</span>}
+                <span>{seasonLabel(league.sport, season)} season</span>
+              </>
+            ) : (
+              <>
+                {t.records[0] && <span className="big-record">{t.records[0].summary}</span>}
+                {t.standingSummary && <span>{t.standingSummary}</span>}
+              </>
+            )}
             {form.length > 0 && (
               <span className="form">
                 {form.map((r, i) => (
@@ -150,19 +174,35 @@ export function TeamPage() {
         </div>
       </div>
 
-      <Segmented
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'overview', label: 'Overview' },
-          { value: 'schedule', label: 'Schedule' },
-          { value: 'roster', label: 'Roster' },
-        ]}
-      />
+      <div className="toolbar">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'overview', label: 'Overview' },
+            { value: 'schedule', label: season ? 'Results' : 'Schedule' },
+            { value: 'roster', label: 'Roster' },
+          ]}
+        />
+        <SeasonSelect sport={league.sport} value={season} onChange={(y) => setParams(y ? { season: String(y) } : {}, { replace: true })} />
+      </div>
 
       {tab === 'overview' && (
         <>
-          {(t.records.length > 1 || t.recordStats.length > 0) && (
+          {season && summary && (
+            <Section title={`${seasonLabel(league.sport, season)} at a glance`}>
+              <div className="kpis">
+                {summary.stats.map((r) => (
+                  <div className="kpi card" key={r.label}>
+                    <span className="kpi-v">{r.value}</span>
+                    <span className="kpi-l">{r.label}</span>
+                  </div>
+                ))}
+              </div>
+            </Section>
+          )}
+          {season && !sched.isLoading && !summary && <Empty title={`No completed games found for ${seasonLabel(league.sport, season)}`} />}
+          {!season && (t.records.length > 1 || t.recordStats.length > 0) && (
             <Section title="Season at a glance">
               <div className="kpis">
                 {t.records.map((r) => (
@@ -184,7 +224,7 @@ export function TeamPage() {
             <SkeletonGrid count={4} />
           ) : (
             <>
-              {upcoming.length > 0 && (
+              {!season && upcoming.length > 0 && (
                 <Section title="Upcoming">
                   <div className="grid-cards">
                     {upcoming.map((g) => (
@@ -194,7 +234,7 @@ export function TeamPage() {
                 </Section>
               )}
               {recent.length > 0 && (
-                <Section title="Recent results">
+                <Section title={season ? 'Final games of the season' : 'Recent results'}>
                   <div className="grid-cards">
                     {recent.map((g) => (
                       <GameCard key={g.id} game={g} league={league} />
@@ -202,7 +242,7 @@ export function TeamPage() {
                   </div>
                 </Section>
               )}
-              {!upcoming.length && !recent.length && <Empty title="No games on the schedule" />}
+              {!season && !upcoming.length && !recent.length && <Empty title="No games on the schedule" />}
             </>
           )}
         </>

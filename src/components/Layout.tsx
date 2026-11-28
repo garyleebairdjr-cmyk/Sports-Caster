@@ -1,8 +1,10 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Home, Medal, Menu, Moon, Monitor, Star, Sun, X } from 'lucide-react';
+import { ChevronLeft, Download, Home, Medal, Megaphone, Menu, Moon, Monitor, Sparkles, Star, Sun, X } from 'lucide-react';
 import { LEAGUES, SPORT_GROUPS, type SportKind } from '../config/leagues';
 import { usePrefs } from '../lib/prefs';
+import { useRemoteConfig } from '../config/remote';
+import { openExternal } from '../lib/external';
 import { Img, LeagueLogo } from './ui';
 
 export const SPORT_ICON: Record<SportKind | 'olympics', string> = {
@@ -102,6 +104,53 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+function dismissed(id: string) {
+  try {
+    return localStorage.getItem(`sc.dismiss.${id}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Update-available and announcement banners driven by the remote config / latest release. */
+function Notices() {
+  const { update, config } = useRemoteConfig();
+  const [, force] = useState(0);
+  const dismiss = (id: string) => {
+    try {
+      localStorage.setItem(`sc.dismiss.${id}`, '1');
+    } catch {
+      /* ignore */
+    }
+    force((n) => n + 1);
+  };
+  const items: { id: string; icon: React.ReactNode; text: string; url?: string; action: string }[] = [];
+  if (update && !dismissed(`update-${update.version}`)) {
+    items.push({ id: `update-${update.version}`, icon: <Download size={16} />, text: `Sports Caster ${update.version} is available.`, url: update.url, action: 'Get it' });
+  }
+  const a = config?.announcement;
+  if (a && !dismissed(`ann-${a.id}`)) items.push({ id: `ann-${a.id}`, icon: <Megaphone size={16} />, text: a.text, url: a.url, action: 'Learn more' });
+  if (!items.length) return null;
+  return (
+    <div className="notices">
+      {items.map((n) => (
+        <div className="notice" key={n.id} role="status">
+          {n.icon}
+          <span className="grow-text">{n.text}</span>
+          {n.url && (
+            <button className="btn sm" onClick={() => openExternal(n.url!)}>
+              {n.action}
+            </button>
+          )}
+          <button className="icon-btn" aria-label="Dismiss" onClick={() => dismiss(n.id)}>
+            <X size={15} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Layout() {
   const [drawer, setDrawer] = useState(false);
   const loc = useLocation();
@@ -144,11 +193,12 @@ export function Layout() {
             </button>
           )}
           <Brand />
-          <button className="icon-btn" onClick={() => setDrawer(true)} aria-label="All leagues">
-            <Menu size={22} />
+          <button className="icon-btn" onClick={() => nav('/explore')} aria-label="Explorer">
+            <Sparkles size={21} />
           </button>
         </header>
         <main className="main">
+          <Notices />
           <Outlet />
         </main>
         <nav className="bottom-nav" aria-label="Primary">

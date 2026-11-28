@@ -151,17 +151,30 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
       - run: npm ci
       - name: Build unsigned IPA (re-sign with Sideloadly/AltStore)
         env:
           VERSION: ${{ needs.create-release.outputs.version }}
         run: |
-          npx tauri ios init --ci
+          set -euo pipefail
           npm run build
+          npx tauri ios init --ci
+          # Compile the Rust core for devices with production assets embedded.
+          cargo build --manifest-path src-tauri/Cargo.toml --lib --release \
+            --target aarch64-apple-ios --features tauri/custom-protocol
+          mkdir -p src-tauri/gen/apple/Externals/arm64/release
+          cp src-tauri/target/aarch64-apple-ios/release/libsportscaster_lib.a \
+             src-tauri/gen/apple/Externals/arm64/release/libapp.a
           cd src-tauri/gen/apple
+          # The generated "Build Rust Code" phase needs a live `tauri ios build`; the library is already built.
+          PBX=$(ls -d *.xcodeproj)/project.pbxproj
+          perl -0pi -e 's/shellScript = "[^"]*tauri ios xcode-script[^"]*";/shellScript = "true";/g' "$PBX"
           SCHEME=$(xcodebuild -list -json | python3 -c "import json,sys;print([s for s in json.load(sys.stdin)['project']['schemes'] if s.endswith('_iOS')][0])")
           xcodebuild -scheme "$SCHEME" -configuration release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" archive ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app "$RUNNER_TEMP/Payload/"

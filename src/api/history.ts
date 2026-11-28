@@ -148,9 +148,42 @@ export async function fetchSeasonAthlete(sport: SportKind, league: string, year:
  * index, which records the team each player played for that season.
  * (Players traded mid-season are credited to their final team.)
  */
-const indexMemo = new Map<string, Promise<Map<string, SeasonPlayer[]>>>();
+/** NFL passer rating (or NCAA passing efficiency) from raw passing totals. */
+export function passerRating(cmp: number, att: number, yds: number, td: number, int: number, college = false): number | undefined {
+  if (!att) return undefined;
+  if (college) return (8.4 * yds + 330 * td + 100 * cmp - 200 * int) / att;
+  const c = (x: number) => Math.max(0, Math.min(2.375, x));
+  const a = c((cmp / att - 0.3) * 5);
+  const b = c((yds / att - 3) * 0.25);
+  const t = c((td / att) * 20);
+  const i = c(2.375 - (int / att) * 25);
+  return ((a + b + t + i) / 6) * 100;
+}
 
-export function seasonIndex(sport: SportKind, league: string, year: number): Promise<Map<string, SeasonPlayer[]>> {
+/** Stats computed locally because the feed omits or misreports them ("derived.*"). */
+function addDerived(stats: Record<string, string>, league: string) {
+  const n = (k: string) => parseFloat((stats[k] ?? '').replace(/,/g, ''));
+  const att = n('passing.passingAttempts');
+  if (att > 0) {
+    const r = passerRating(n('passing.completions') || 0, att, n('passing.passingYards') || 0, n('passing.passingTouchdowns') || 0, n('passing.interceptions') || 0, league.startsWith('college'));
+    if (r !== undefined) stats['derived.passerRating'] = r.toFixed(1);
+  }
+}
+
+export interface IndexedPlayer extends SeasonPlayer {
+  teamIds: string[];
+  /** Season totals keyed "category.statName" (e.g. "passing.passingYards"), as display strings */
+  stats: Record<string, string>;
+}
+
+export interface SeasonIndex {
+  byTeam: Map<string, SeasonPlayer[]>;
+  players: IndexedPlayer[];
+}
+
+const indexMemo = new Map<string, Promise<SeasonIndex>>();
+
+export function seasonIndex(sport: SportKind, league: string, year: number): Promise<SeasonIndex> {
   const key = `${league}:${year}`;
   let p = indexMemo.get(key);
   if (!p) {
@@ -161,12 +194,21 @@ export function seasonIndex(sport: SportKind, league: string, year: number): Pro
       const pages: number = first.pagination?.pages ?? 1;
       const rest = await pool(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2), 4, (pg) => cached(url(pg)));
       const byTeam = new Map<string, SeasonPlayer[]>();
+      const players: IndexedPlayer[] = [];
       for (const d of [first, ...rest]) {
+        const catNames = new Map<string, string[]>((d?.categories ?? []).map((c: any) => [c.name, c.names ?? []]));
         for (const x of d?.athletes ?? []) {
           const a = x.athlete;
           if (!a?.id) continue;
           const teamIds: string[] = a.teams?.length ? a.teams.map((t: any) => String(t.id)) : a.teamId ? [String(a.teamId)] : [];
-          const player: SeasonPlayer = { id: String(a.id), name: a.displayName, position: a.position?.abbreviation, headshot: a.headshot?.href };
+          const stats: Record<string, string> = {};
+          for (const c of x.categories ?? []) {
+            const names = catNames.get(c.name) ?? c.names ?? [];
+            (c.totals ?? []).forEach((v: string, i: number) => names[i] && (stats[`${c.name}.${names[i]}`] = v));
+          }
+          addDerived(stats, league);
+          const player: IndexedPlayer = { id: String(a.id), name: a.displayName, position: a.position?.abbreviation, headshot: a.headshot?.href, teamIds, stats };
+          players.push(player);
           for (const t of teamIds) {
             const list = byTeam.get(t) ?? [];
             if (!list.some((q) => q.id === player.id)) list.push(player);
@@ -174,7 +216,7 @@ export function seasonIndex(sport: SportKind, league: string, year: number): Pro
           }
         }
       }
-      return byTeam;
+      return { byTeam, players };
     })().catch((e) => {
       indexMemo.delete(key);
       throw e;
@@ -184,11 +226,44 @@ export function seasonIndex(sport: SportKind, league: string, year: number): Pro
   return p;
 }
 
+export interface LeaderDef {
+  label: string;
+  /** "category.statName" from the season statistics feed */
+  stat: string;
+  lowerIsBetter?: boolean;
+  /** Rate stats: only players with at least this share of the season's maximum of `qualifyStat` */
+  qualifyStat?: string;
+  qualifyShare?: number;
+}
+
+const num = (v?: string) => {
+  const n = parseFloat((v ?? '').replace(/,/g, ''));
+  return isNaN(n) ? undefined : n;
+};
+
+/** Statistical leaders for any past regular season, computed from the season statistics index. */
+export async function seasonLeaders(sport: SportKind, league: string, year: number, defs: LeaderDef[], top = 10) {
+  const idx = await seasonIndex(sport, league, year);
+  return defs.map((d) => {
+    let pool = idx.players.filter((p) => num(p.stats[d.stat]) !== undefined);
+    if (d.qualifyStat) {
+      const max = Math.max(0, ...idx.players.map((p) => num(p.stats[d.qualifyStat!]) ?? 0));
+      const min = max * (d.qualifyShare ?? 0.6);
+      pool = pool.filter((p) => (num(p.stats[d.qualifyStat!]) ?? 0) >= min);
+    }
+    pool.sort((a, b) => (num(a.stats[d.stat])! - num(b.stats[d.stat])!) * (d.lowerIsBetter ? 1 : -1));
+    return {
+      name: d.label,
+      leaders: pool.slice(0, top).map((p, i) => ({ rank: i + 1, athleteId: p.id, name: p.name, headshot: p.headshot, position: p.position, teamId: p.teamIds[0], value: p.stats[d.stat] })),
+    };
+  }).filter((c) => c.leaders.length);
+}
+
 const usesIndex = (sport: SportKind) => sport !== 'soccer';
 
 /** Athlete IDs on a team's roster for a given season. */
 export async function fetchRosterIds(sport: SportKind, league: string, year: number, teamId: string): Promise<string[]> {
-  if (usesIndex(sport)) return ((await seasonIndex(sport, league, year)).get(teamId) ?? []).map((p) => p.id);
+  if (usesIndex(sport)) return ((await seasonIndex(sport, league, year)).byTeam.get(teamId) ?? []).map((p) => p.id);
   const d = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/seasons/${year}/teams/${teamId}/athletes?limit=1000`);
   return (d.items ?? []).map((i: any) => refId(i.$ref, 'athletes')).filter(Boolean);
 }
@@ -200,7 +275,7 @@ export async function fetchSeasonRoster(
 ): Promise<SeasonPlayer[]> {
   if (usesIndex(sport)) {
     onProgress?.(0, 1);
-    const list = (await seasonIndex(sport, league, year)).get(teamId) ?? [];
+    const list = (await seasonIndex(sport, league, year)).byTeam.get(teamId) ?? [];
     onProgress?.(1, 1);
     return [...list].sort(byPosition);
   }
@@ -211,7 +286,7 @@ export async function fetchSeasonRoster(
 
 async function lookupPlayer(sport: SportKind, ts: { league: string; year: number; teamId: string }, id: string): Promise<SeasonPlayer> {
   if (usesIndex(sport)) {
-    const hit = (await seasonIndex(sport, ts.league, ts.year)).get(ts.teamId)?.find((p) => p.id === id);
+    const hit = (await seasonIndex(sport, ts.league, ts.year)).byTeam.get(ts.teamId)?.find((p) => p.id === id);
     if (hit) return hit;
   }
   return fetchSeasonAthlete(sport, ts.league, ts.year, id);
@@ -227,7 +302,7 @@ export async function whereAreTheyNow(
     let idx: Map<string, SeasonPlayer[]> | undefined;
     for (const year of [y, y - 1]) {
       try {
-        const m = await seasonIndex(sport, league, year);
+        const m = (await seasonIndex(sport, league, year)).byTeam;
         if (m.size) {
           idx = m;
           break;

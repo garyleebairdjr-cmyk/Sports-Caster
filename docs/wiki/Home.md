@@ -19,5 +19,6 @@ Sports Caster is **not** in the Google Play Store or Apple App Store. These guid
 - [[Troubleshooting and FAQ|Troubleshooting]]
 - [[Building from source|Building-from-Source]]
 - [[Data sources and limitations|Data-Sources]]
+- [[Remote configuration: add leagues and stats without an app update|Remote-Configuration]]
 
 **Download:** always get installers from the repository's **Releases** page. Never install a Sports Caster APK or IPA sent to you from anywhere else.
