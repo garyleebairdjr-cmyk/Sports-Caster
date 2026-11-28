@@ -1,0 +1,525 @@
+/**
+ * Historical / relational data: player search, career (team-by-season)
+ * timelines, past-season rosters and teammate graphs. Backed by ESPN's
+ * public "core" API, which exposes season-scoped rosters back to the 2000s.
+ */
+import type { SportKind } from '../config/leagues';
+import { LEAGUES } from '../config/leagues';
+import { getJson } from './http';
+
+const CORE = 'https://sports.core.api.espn.com/v2/sports';
+const SEARCH = 'https://site.web.api.espn.com/apis/search/v2';
+const WEB = 'https://site.web.api.espn.com/apis/common/v3/sports';
+
+// ── Utilities ─────────────────────────────────────────────────────────────
+
+const memo = new Map<string, Promise<any>>();
+
+/** Cached JSON GET. Failed requests are evicted so they can be retried. */
+function cached<T = any>(url: string): Promise<T> {
+  const u = url.replace(/^http:/, 'https:').replace('espn.pvt', 'espn.com');
+  let p = memo.get(u);
+  if (!p) {
+    p = getJson<T>(u).catch((e) => {
+      memo.delete(u);
+      throw e;
+    });
+    memo.set(u, p);
+  }
+  return p;
+}
+
+/** Run async work with bounded concurrency, reporting progress. */
+export async function pool<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>, onProgress?: (done: number, total: number) => void): Promise<(R | undefined)[]> {
+  const out: (R | undefined)[] = new Array(items.length);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        out[i] = await fn(items[i]);
+      } catch {
+        out[i] = undefined;
+      }
+      onProgress?.(++done, items.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+const refId = (ref: string | undefined, kind: string) => ref?.match(new RegExp(`${kind}/([^/?]+)`))?.[1];
+const refLeague = (ref?: string) => ref?.match(/leagues\/([^/?]+)/)?.[1];
+
+export const sportPath = (s: SportKind) => (s === 'soccer' ? 'soccer' : s === 'baseball' ? 'baseball' : 'football');
+
+export function seasonLabel(sport: SportKind, year: number) {
+  return sport === 'soccer' ? `${year}–${String((year + 1) % 100).padStart(2, '0')}` : String(year);
+}
+
+export function leagueName(slug?: string) {
+  if (!slug) return '';
+  return LEAGUES.find((l) => l.espnLeague === slug)?.short ?? slug.toUpperCase();
+}
+
+// ── Search ────────────────────────────────────────────────────────────────
+
+export interface PlayerHit {
+  id: string;
+  name: string;
+  sport: SportKind;
+  league: string;
+  team?: string;
+  headshot?: string;
+}
+
+const SEARCH_SPORTS: SportKind[] = ['soccer', 'baseball', 'football'];
+
+export async function searchPlayers(query: string, sport?: SportKind): Promise<PlayerHit[]> {
+  if (query.trim().length < 2) return [];
+  const d = await cached(`${SEARCH}?query=${encodeURIComponent(query.trim())}&limit=40&type=player`);
+  const contents: any[] = (d.results ?? []).filter((r: any) => r.type === 'player').flatMap((r: any) => r.contents ?? []);
+  return contents
+    .filter((c) => SEARCH_SPORTS.includes(c.sport) && (!sport || c.sport === sport))
+    .map((c) => ({
+      id: c.uid?.match(/a:(\d+)/)?.[1] ?? '',
+      name: c.displayName,
+      sport: c.sport as SportKind,
+      league: c.defaultLeagueSlug ?? '',
+      team: c.subtitle,
+      headshot: c.image?.default,
+    }))
+    .filter((h) => h.id);
+}
+
+// ── Season-scoped entities ────────────────────────────────────────────────
+
+export interface SeasonTeam {
+  id: string;
+  league: string;
+  name: string;
+  abbreviation?: string;
+  logo?: string;
+  color?: string;
+}
+
+export async function fetchSeasonTeam(sport: SportKind, league: string, year: number, teamId: string): Promise<SeasonTeam> {
+  try {
+    const t = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/seasons/${year}/teams/${teamId}`);
+    return {
+      id: teamId,
+      league,
+      name: t.displayName ?? t.name,
+      abbreviation: t.abbreviation,
+      logo: t.logos?.[0]?.href,
+      color: t.color ? `#${t.color}` : undefined,
+    };
+  } catch {
+    const t = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/teams/${teamId}`);
+    return { id: teamId, league, name: t.displayName ?? t.name, abbreviation: t.abbreviation, logo: t.logos?.[0]?.href, color: t.color ? `#${t.color}` : undefined };
+  }
+}
+
+export interface SeasonPlayer {
+  id: string;
+  name: string;
+  position?: string;
+  jersey?: string;
+  headshot?: string;
+  age?: number;
+}
+
+export async function fetchSeasonAthlete(sport: SportKind, league: string, year: number, id: string): Promise<SeasonPlayer> {
+  const a = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/seasons/${year}/athletes/${id}`);
+  return {
+    id,
+    name: a.displayName ?? a.fullName,
+    position: a.position?.abbreviation,
+    jersey: a.jersey,
+    headshot: a.headshot?.href,
+    age: a.age,
+  };
+}
+
+/**
+ * US leagues: ESPN's core "season roster" endpoints return today's roster, so
+ * historical rosters are rebuilt from the season-wide per-athlete statistics
+ * index, which records the team each player played for that season.
+ * (Players traded mid-season are credited to their final team.)
+ */
+const indexMemo = new Map<string, Promise<Map<string, SeasonPlayer[]>>>();
+
+export function seasonIndex(sport: SportKind, league: string, year: number): Promise<Map<string, SeasonPlayer[]>> {
+  const key = `${league}:${year}`;
+  let p = indexMemo.get(key);
+  if (!p) {
+    p = (async () => {
+      const url = (page: number) =>
+        `${WEB}/${sportPath(sport)}/${league}/statistics/byathlete?isqualified=false&limit=1000&season=${year}&seasontype=2&page=${page}`;
+      const first = await cached(url(1));
+      const pages: number = first.pagination?.pages ?? 1;
+      const rest = await pool(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2), 4, (pg) => cached(url(pg)));
+      const byTeam = new Map<string, SeasonPlayer[]>();
+      for (const d of [first, ...rest]) {
+        for (const x of d?.athletes ?? []) {
+          const a = x.athlete;
+          if (!a?.id) continue;
+          const teamIds: string[] = a.teams?.length ? a.teams.map((t: any) => String(t.id)) : a.teamId ? [String(a.teamId)] : [];
+          const player: SeasonPlayer = { id: String(a.id), name: a.displayName, position: a.position?.abbreviation, headshot: a.headshot?.href };
+          for (const t of teamIds) {
+            const list = byTeam.get(t) ?? [];
+            if (!list.some((q) => q.id === player.id)) list.push(player);
+            byTeam.set(t, list);
+          }
+        }
+      }
+      return byTeam;
+    })().catch((e) => {
+      indexMemo.delete(key);
+      throw e;
+    });
+    indexMemo.set(key, p);
+  }
+  return p;
+}
+
+const usesIndex = (sport: SportKind) => sport !== 'soccer';
+
+/** Athlete IDs on a team's roster for a given season. */
+export async function fetchRosterIds(sport: SportKind, league: string, year: number, teamId: string): Promise<string[]> {
+  if (usesIndex(sport)) return ((await seasonIndex(sport, league, year)).get(teamId) ?? []).map((p) => p.id);
+  const d = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/seasons/${year}/teams/${teamId}/athletes?limit=1000`);
+  return (d.items ?? []).map((i: any) => refId(i.$ref, 'athletes')).filter(Boolean);
+}
+
+const byPosition = (a: SeasonPlayer, b: SeasonPlayer) => (a.position ?? '').localeCompare(b.position ?? '') || a.name.localeCompare(b.name);
+
+export async function fetchSeasonRoster(
+  sport: SportKind, league: string, year: number, teamId: string, onProgress?: (d: number, t: number) => void,
+): Promise<SeasonPlayer[]> {
+  if (usesIndex(sport)) {
+    onProgress?.(0, 1);
+    const list = (await seasonIndex(sport, league, year)).get(teamId) ?? [];
+    onProgress?.(1, 1);
+    return [...list].sort(byPosition);
+  }
+  const ids = await fetchRosterIds(sport, league, year, teamId);
+  const players = await pool(ids, 12, (id) => fetchSeasonAthlete(sport, league, year, id), onProgress);
+  return players.filter((p): p is SeasonPlayer => !!p).sort(byPosition);
+}
+
+async function lookupPlayer(sport: SportKind, ts: { league: string; year: number; teamId: string }, id: string): Promise<SeasonPlayer> {
+  if (usesIndex(sport)) {
+    const hit = (await seasonIndex(sport, ts.league, ts.year)).get(ts.teamId)?.find((p) => p.id === id);
+    if (hit) return hit;
+  }
+  return fetchSeasonAthlete(sport, ts.league, ts.year, id);
+}
+
+/** Current team for each athlete id ("where are they now"). */
+export async function whereAreTheyNow(
+  sport: SportKind, league: string, ids: string[], onProgress?: (d: number, t: number) => void,
+): Promise<Map<string, { team?: string; active: boolean }>> {
+  const out = new Map<string, { team?: string; active: boolean }>();
+  if (usesIndex(sport)) {
+    const y = new Date().getFullYear();
+    let idx: Map<string, SeasonPlayer[]> | undefined;
+    for (const year of [y, y - 1]) {
+      try {
+        const m = await seasonIndex(sport, league, year);
+        if (m.size) {
+          idx = m;
+          break;
+        }
+      } catch {
+        /* try previous season */
+      }
+    }
+    const teamOf = new Map<string, string>();
+    if (idx) {
+      const names = new Map<string, string>();
+      const teams = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/teams?limit=1000`).catch(() => ({ items: [] }));
+      await pool(teams.items ?? [], 10, async (t: any) => {
+        const tm = await cached(t.$ref);
+        names.set(String(tm.id), tm.displayName);
+      });
+      for (const [tid, list] of idx) for (const p of list) teamOf.set(p.id, names.get(tid) ?? tid);
+    }
+    ids.forEach((id, i) => {
+      const team = teamOf.get(id);
+      out.set(id, { team, active: !!team });
+      onProgress?.(i + 1, ids.length);
+    });
+    return out;
+  }
+  await pool(ids, 10, async (id) => {
+    const a = await cached(`${CORE}/soccer/athletes/${id}`);
+    const ref: string | undefined = (a.team ?? a.defaultTeam)?.$ref;
+    let team: string | undefined;
+    if (ref) team = (await cached(ref).catch(() => undefined))?.displayName;
+    out.set(id, { team, active: a.active !== false && !!team });
+  }, onProgress);
+  return out;
+}
+
+// ── Careers ───────────────────────────────────────────────────────────────
+
+export interface TeamSeason {
+  key: string; // league:year:team
+  league: string;
+  year: number;
+  teamId: string;
+}
+
+export interface Stint {
+  team: SeasonTeam;
+  from: number;
+  to: number;
+  seasons: number[];
+}
+
+export interface Transfer {
+  date: string;
+  from?: SeasonTeam;
+  to?: SeasonTeam;
+  type?: string;
+  fee?: string;
+}
+
+export interface Career {
+  id: string;
+  sport: SportKind;
+  name: string;
+  headshot?: string;
+  position?: string;
+  teamSeasons: TeamSeason[];
+  stints: Stint[];
+  teams: Map<string, SeasonTeam>; // keyed league:team
+  transfers: Transfer[];
+  firstYear?: number;
+  lastYear?: number;
+}
+
+const tsKey = (league: string, year: number, team: string) => `${league}:${year}:${team}`;
+export const teamKey = (league: string, team: string) => `${league}:${team}`;
+
+async function usTeamSeasons(sport: SportKind, league: string, id: string): Promise<TeamSeason[]> {
+  const out: TeamSeason[] = [];
+  try {
+    const d = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/athletes/${id}/statisticslog?limit=200`);
+    for (const e of d.entries ?? []) {
+      const year = Number(refId(e.season?.$ref, 'seasons'));
+      for (const s of e.statistics ?? []) {
+        if (s.type !== 'team') continue;
+        const t = refId(s.team?.$ref, 'teams');
+        if (t && year) out.push({ key: tsKey(league, year, t), league, year, teamId: t });
+      }
+    }
+  } catch {
+    /* fall back below */
+  }
+  if (out.length) return out;
+  return seasonsViaLeague(sport, league, id);
+}
+
+/** Generic: list seasons an athlete appeared in a league, then resolve each season's team. */
+async function seasonsViaLeague(sport: SportKind, league: string, id: string): Promise<TeamSeason[]> {
+  const d = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/athletes/${id}/seasons?limit=100`);
+  const years: number[] = (d.items ?? []).map((i: any) => Number(refId(i.$ref, 'seasons'))).filter(Boolean);
+  const res = await pool(years, 8, async (y) => {
+    const a = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/seasons/${y}/athletes/${id}`);
+    const t = refId(a.team?.$ref, 'teams');
+    return t ? { key: tsKey(league, y, t), league, year: y, teamId: t } : undefined;
+  });
+  return res.filter((x): x is TeamSeason => !!x);
+}
+
+/** Domestic league slugs look like "eng.1", "esp.2", "usa.1". */
+const isDomestic = (slug: string) => /^[a-z]{3}\.\d$/.test(slug);
+
+async function soccerTeamSeasons(id: string): Promise<{ ts: TeamSeason[]; transfers: any[] }> {
+  const [lg, tx] = await Promise.all([
+    cached(`${CORE}/soccer/athletes/${id}/leagues?limit=100`).catch(() => ({ items: [] })),
+    cached(`${CORE}/soccer/athletes/${id}/transactions?limit=100`).catch(() => ({ items: [] })),
+  ]);
+  const slugs: string[] = [...new Set<string>((lg.items ?? []).map((i: any) => refLeague(i.$ref)).filter((s: any) => s && isDomestic(s)))];
+  const per = await pool(slugs, 4, (s) => seasonsViaLeague('soccer', s, id));
+  return { ts: per.flat().filter((x): x is TeamSeason => !!x), transfers: tx.items ?? [] };
+}
+
+export async function fetchCareer(sport: SportKind, league: string, id: string, onStatus?: (s: string) => void): Promise<Career> {
+  onStatus?.('Reading career log');
+  let teamSeasons: TeamSeason[];
+  let rawTransfers: any[] = [];
+  if (sport === 'soccer') {
+    const r = await soccerTeamSeasons(id);
+    teamSeasons = r.ts;
+    rawTransfers = r.transfers;
+  } else {
+    teamSeasons = await usTeamSeasons(sport, league, id);
+  }
+  // Dedupe & sort
+  const uniq = new Map(teamSeasons.map((t) => [t.key, t]));
+  teamSeasons = [...uniq.values()].sort((a, b) => a.year - b.year);
+
+  // Basic bio
+  let name = '';
+  let headshot: string | undefined;
+  let position: string | undefined;
+  try {
+    const a = await cached(`${CORE}/${sportPath(sport)}/${sport === 'soccer' ? '' : `leagues/${league}/`}athletes/${id}`);
+    name = a.displayName ?? a.fullName;
+    headshot = a.headshot?.href;
+    position = a.position?.displayName;
+  } catch {
+    /* ignore */
+  }
+
+  // Group into stints of consecutive seasons with the same club
+  onStatus?.('Resolving teams');
+  const stintsRaw: { league: string; teamId: string; seasons: number[] }[] = [];
+  for (const t of teamSeasons) {
+    const last = stintsRaw.find((s) => s.league === t.league && s.teamId === t.teamId && s.seasons[s.seasons.length - 1] >= t.year - 1);
+    if (last && !last.seasons.includes(t.year)) last.seasons.push(t.year);
+    else if (!last) stintsRaw.push({ league: t.league, teamId: t.teamId, seasons: [t.year] });
+  }
+  const teams = new Map<string, SeasonTeam>();
+  const resolved = await pool(stintsRaw, 6, (s) => fetchSeasonTeam(sport, s.league, s.seasons[s.seasons.length - 1], s.teamId));
+  const stints: Stint[] = stintsRaw.map((s, i) => {
+    const team = resolved[i] ?? { id: s.teamId, league: s.league, name: `Team ${s.teamId}` };
+    teams.set(teamKey(s.league, s.teamId), team);
+    return { team, from: s.seasons[0], to: s.seasons[s.seasons.length - 1], seasons: s.seasons };
+  });
+  stints.sort((a, b) => a.from - b.from || a.to - b.to);
+
+  // Transfers (soccer)
+  const transfers: Transfer[] = (
+    await pool(rawTransfers, 6, async (t: any) => {
+      const resolve = async (ref?: string) => {
+        if (!ref) return undefined;
+        const lg = refLeague(ref)!;
+        const y = Number(refId(ref, 'seasons'));
+        const tid = refId(ref, 'teams')!;
+        return fetchSeasonTeam('soccer', lg, y, tid).catch(() => undefined);
+      };
+      const [from, to] = await Promise.all([resolve(t.from?.$ref), resolve(t.to?.$ref)]);
+      const amt = Number(t.amount);
+      return {
+        date: t.date,
+        from,
+        to,
+        type: t.type,
+        fee: amt > 0 ? (amt >= 1e6 ? `€${(amt / 1e6).toFixed(amt >= 1e7 ? 0 : 1)}m` : `€${Math.round(amt / 1e3)}k`) : undefined,
+      } as Transfer;
+    })
+  ).filter((x): x is Transfer => !!x).sort((a, b) => a.date.localeCompare(b.date));
+
+  return {
+    id, sport, name, headshot, position, teamSeasons, stints, teams, transfers,
+    firstYear: teamSeasons[0]?.year,
+    lastYear: teamSeasons[teamSeasons.length - 1]?.year,
+  };
+}
+
+// ── Teammate graph ────────────────────────────────────────────────────────
+
+export interface Teammate {
+  id: string;
+  seasons: TeamSeason[];
+  teams: Set<string>;
+  player?: SeasonPlayer;
+}
+
+export interface TeammateGraph {
+  mates: Map<string, Teammate>;
+  /** Team-seasons whose rosters could not be loaded */
+  failed: TeamSeason[];
+}
+
+/** Teammate id → shared team-seasons, from one roster lookup per team-season. */
+export async function teammateGraph(career: Career, onProgress?: (d: number, t: number) => void): Promise<TeammateGraph> {
+  const out = new Map<string, Teammate>();
+  // Season indexes are large and slow; keep concurrency low to avoid upstream timeouts.
+  const rosters = await pool(career.teamSeasons, usesIndex(career.sport) ? 3 : 8, (ts) => fetchRosterIds(career.sport, ts.league, ts.year, ts.teamId), onProgress);
+  const failed = career.teamSeasons.filter((_, i) => rosters[i] === undefined);
+  career.teamSeasons.forEach((ts, i) => {
+    for (const id of rosters[i] ?? []) {
+      if (id === career.id) continue;
+      const m = out.get(id) ?? { id, seasons: [], teams: new Set<string>() };
+      m.seasons.push(ts);
+      m.teams.add(teamKey(ts.league, ts.teamId));
+      out.set(id, m);
+    }
+  });
+  return { mates: out, failed };
+}
+
+export async function resolvePlayers(sport: SportKind, mates: Teammate[]): Promise<Teammate[]> {
+  await pool(mates, 12, async (m) => {
+    const last = m.seasons[m.seasons.length - 1];
+    m.player = await lookupPlayer(sport, last, m.id);
+  });
+  return mates.filter((m) => m.player);
+}
+
+export interface Connection {
+  together: TeamSeason[];
+  sharedTeams: { team: SeasonTeam; aYears: number[]; bYears: number[] }[];
+  bridges: { mate: Teammate; withA: TeamSeason[]; withB: TeamSeason[] }[];
+  bridgeCount: number;
+  failed: TeamSeason[];
+}
+
+export async function connectPlayers(a: Career, b: Career, onProgress?: (d: number, t: number) => void): Promise<Connection> {
+  const bKeys = new Set(b.teamSeasons.map((t) => t.key));
+  const together = a.teamSeasons.filter((t) => bKeys.has(t.key));
+
+  const sharedTeams: Connection['sharedTeams'] = [];
+  for (const [k, team] of a.teams) {
+    if (!b.teams.has(k)) continue;
+    const yrs = (c: Career) => c.teamSeasons.filter((t) => teamKey(t.league, t.teamId) === k).map((t) => t.year);
+    sharedTeams.push({ team, aYears: yrs(a), bYears: yrs(b) });
+  }
+
+  let done = 0;
+  const total = a.teamSeasons.length + b.teamSeasons.length;
+  const tick = () => onProgress?.(++done, total);
+  const ra = await teammateGraph(a, tick);
+  const rb = await teammateGraph(b, tick);
+  const ga = ra.mates;
+  const gb = rb.mates;
+  const bridges: Connection['bridges'] = [];
+  for (const [id, ma] of ga) {
+    if (id === b.id) continue;
+    const mb = gb.get(id);
+    if (!mb) continue;
+    bridges.push({ mate: { ...ma, seasons: [...ma.seasons, ...mb.seasons], teams: new Set([...ma.teams, ...mb.teams]) }, withA: ma.seasons, withB: mb.seasons });
+  }
+  bridges.sort((x, y) => y.withA.length + y.withB.length - (x.withA.length + x.withB.length));
+  const top = bridges.slice(0, 24);
+  await resolvePlayers(a.sport, top.map((t) => t.mate));
+  return { together, sharedTeams, bridges: top.filter((t) => t.mate.player), bridgeCount: bridges.length, failed: [...ra.failed, ...rb.failed] };
+}
+
+/** Year ranges like "2012–15, 2018". */
+export function yearRanges(years: number[], sport: SportKind): string {
+  const ys = [...new Set(years)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  let s = ys[0];
+  let p = ys[0];
+  for (let i = 1; i <= ys.length; i++) {
+    const y = ys[i];
+    if (y === p + 1) {
+      p = y;
+      continue;
+    }
+    if (s != null) {
+      const end = sport === 'soccer' ? p + 1 : p;
+      parts.push(s === end ? String(s) : `${s}–${String(end).slice(s.toString().slice(0, 2) === String(end).slice(0, 2) ? 2 : 0)}`);
+    }
+    s = y;
+    p = y;
+  }
+  return parts.join(', ');
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default permissions for SportsCaster",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "opener:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://*.espn.com/*" },
+        { "url": "https://*.espncdn.com/*" },
+        { "url": "https://en.wikipedia.org/*" }
+      ]
+    }
+  ]
+}
