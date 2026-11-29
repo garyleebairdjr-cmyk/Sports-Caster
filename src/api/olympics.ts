@@ -2,7 +2,7 @@
  * Olympic Games data. Medal tables and Games facts are parsed from Wikipedia's
  * public API (CORS-enabled via origin=*), which is the most complete free source.
  */
-import { getJson } from './http';
+import { getJson, rethrowStall } from './http';
 
 const WIKI = 'https://en.wikipedia.org/w/api.php';
 
@@ -172,7 +172,8 @@ async function fetchMedalTableRaw(g: OlympicGames): Promise<{ rows: MedalRow[]; 
   let doc: Document;
   try {
     doc = await parsePage(`${pageTitle(g)} medal table`);
-  } catch {
+  } catch (e) {
+    rethrowStall(e);
     doc = await parsePage(pageTitle(g));
   }
   const t = findMedalTable(doc);

@@ -5,7 +5,7 @@ import { fetchScoreboard, type Game } from '../api/espn';
 import { FEATURED_LEAGUES, LEAGUES, SPORT_GROUPS, getLeague, type League, type SportKind } from '../config/leagues';
 import { usePrefs } from '../lib/prefs';
 import { GameCard } from '../components/GameCard';
-import { Empty, Section, SkeletonGrid, LeagueLogo } from '../components/ui';
+import { Empty, ErrorState, Section, SkeletonGrid, LeagueLogo } from '../components/ui';
 import { SPORT_ICON } from '../components/Layout';
 import { NewsList } from './league';
 import { PlayerSearch } from './Explore';
@@ -19,6 +19,14 @@ function useBoards(leagues: League[]) {
       refetchInterval: 60_000,
     })),
   });
+}
+
+/** A league that couldn't load must not look like one with no games. */
+function BoardErrors({ boards }: { boards: ReturnType<typeof useBoards> }) {
+  const failed = boards.filter((b) => b.isLoadingError);
+  if (!failed.length) return null;
+  const msg = `${failed.length} of ${boards.length} leagues couldn't be loaded`;
+  return <ErrorState error={new Error(msg)} onRetry={() => failed.forEach((b) => void b.refetch())} />;
 }
 
 function rankGames(games: Game[]) {
@@ -123,10 +131,11 @@ export function Home() {
 
       <div className="home-grid">
         <div>
+          <BoardErrors boards={boards} />
           {leagues.map((l, i) => (
             <LeagueStrip key={l.key} league={l} games={boards[i].data?.games ?? []} loading={boards[i].isLoading} />
           ))}
-          {boards.every((b) => !b.isLoading) && !all.length && <Empty title="A quiet day" >No games in the featured leagues today. Browse a league from the menu.</Empty>}
+          {boards.every((b) => b.isSuccess) && !all.length && <Empty title="A quiet day" >No games in the featured leagues today. Browse a league from the menu.</Empty>}
         </div>
         <aside className="home-side">
           <Section title="NFL headlines">
@@ -176,6 +185,7 @@ export function SportPage() {
           );
         })}
       </div>
+      <BoardErrors boards={boards} />
       {leagues.map((l, i) => (
         <LeagueStrip key={l.key} league={l} games={boards[i].data?.games ?? []} loading={boards[i].isLoading} />
       ))}

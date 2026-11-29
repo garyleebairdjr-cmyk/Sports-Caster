@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Sports Caster",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "identifier": "com.sportscaster.app",
   "build": {
     "frontendDist": "../dist",

@@ -5,7 +5,7 @@
  */
 import type { SportKind } from '../config/leagues';
 import { LEAGUES } from '../config/leagues';
-import { HttpError, getJson } from './http';
+import { HttpError, StallError, getJson, rethrowStall } from './http';
 import { currentSeason } from '../lib/seasons';
 import { loadSeason, saveSeason } from '../lib/seasonStore';
 
@@ -31,23 +31,30 @@ function cached<T = any>(url: string): Promise<T> {
   return p;
 }
 
-/** Run async work with bounded concurrency, reporting progress. */
+/**
+ * Run async work with bounded concurrency, reporting progress. Failures yield
+ * undefined, except a stall: that starts no more work and rejects, because
+ * hundreds of requests each waiting to time out would take many minutes.
+ */
 export async function pool<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>, onProgress?: (done: number, total: number) => void): Promise<(R | undefined)[]> {
   const out: (R | undefined)[] = new Array(items.length);
   let next = 0;
   let done = 0;
+  let stall: StallError | undefined;
   const worker = async () => {
-    while (next < items.length) {
+    while (next < items.length && !stall) {
       const i = next++;
       try {
         out[i] = await fn(items[i]);
-      } catch {
+      } catch (e) {
+        if (e instanceof StallError) stall = e;
         out[i] = undefined;
       }
       onProgress?.(++done, items.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (stall) throw stall;
   return out;
 }
 
@@ -62,6 +69,7 @@ export async function poolStrict<T, R>(items: T[], limit: number, fn: (t: T) => 
     try {
       return await fn(t);
     } catch (e) {
+      rethrowStall(e);
       if (!(e instanceof HttpError && e.status === 404)) failed++;
       return undefined;
     }
@@ -141,7 +149,8 @@ export async function fetchSeasonTeam(sport: SportKind, league: string, year: nu
       logo: t.logos?.[0]?.href,
       color: t.color ? `#${t.color}` : undefined,
     };
-  } catch {
+  } catch (e) {
+    rethrowStall(e);
     const t = await cached(`${CORE}/${sportPath(sport)}/leagues/${league}/teams/${teamId}`);
     return { id: teamId, league, name: t.displayName ?? t.name, abbreviation: t.abbreviation, logo: t.logos?.[0]?.href, color: t.color ? `#${t.color}` : undefined };
   }
@@ -525,7 +534,7 @@ const isDomestic = (slug: string) => /^[a-z]{3}\.\d$/.test(slug);
 async function soccerTeamSeasons(id: string): Promise<{ ts: TeamSeason[]; transfers: any[] }> {
   const [lg, tx] = await Promise.all([
     cached(`${CORE}/soccer/athletes/${id}/leagues?limit=100`).catch((e) => { if (is404(e)) return { items: [] }; throw e; }),
-    cached(`${CORE}/soccer/athletes/${id}/transactions?limit=100`).catch(() => ({ items: [] })),
+    cached(`${CORE}/soccer/athletes/${id}/transactions?limit=100`).catch((e) => { rethrowStall(e); return { items: [] }; }),
   ]);
   const slugs: string[] = [...new Set<string>((lg.items ?? []).map((i: any) => refLeague(i.$ref)).filter((s: any) => s && isDomestic(s)))];
   const per = await poolStrict(slugs, 4, (s) => seasonsViaLeague('soccer', s, id));
@@ -585,7 +594,7 @@ export async function fetchCareer(sport: SportKind, league: string, id: string, 
         const lg = refLeague(ref)!;
         const y = Number(refId(ref, 'seasons'));
         const tid = refId(ref, 'teams')!;
-        return fetchSeasonTeam('soccer', lg, y, tid).catch(() => undefined);
+        return fetchSeasonTeam('soccer', lg, y, tid).catch(rethrowStall);
       };
       const [from, to] = await Promise.all([resolve(t.from?.$ref), resolve(t.to?.$ref)]);
       const amt = Number(t.amount);
@@ -624,8 +633,18 @@ export interface TeammateGraph {
 /** Teammate id → shared team-seasons, from one roster lookup per team-season. */
 export async function teammateGraph(career: Career, onProgress?: (d: number, t: number) => void): Promise<TeammateGraph> {
   const out = new Map<string, Teammate>();
+  let stalled = false;
   // Season indexes are large and slow; keep concurrency low to avoid upstream timeouts.
-  const rosters = await pool(career.teamSeasons, usesIndex(career.sport) ? 3 : 8, (ts) => fetchRosterIds(career.sport, ts.league, ts.year, ts.teamId), onProgress);
+  const rosters = await pool(career.teamSeasons, usesIndex(career.sport) ? 3 : 8, async (ts) => {
+    if (stalled) return undefined;
+    try {
+      return await fetchRosterIds(career.sport, ts.league, ts.year, ts.teamId);
+    } catch (e) {
+      // Keep what did load; the rest is reported as failed, with a Retry.
+      if (e instanceof StallError) stalled = true;
+      return undefined;
+    }
+  }, onProgress);
   const failed = career.teamSeasons.filter((_, i) => rosters[i] === undefined);
   career.teamSeasons.forEach((ts, i) => {
     for (const id of rosters[i] ?? []) {

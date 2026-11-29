@@ -137,7 +137,7 @@ export function OlympicsHome() {
         </div>
       ) : allTime.isLoading ? (
         <Spinner label="Loading all-time medal table" />
-      ) : allTime.error ? (
+      ) : allTime.isLoadingError ? (
         <ErrorState error={allTime.error} onRetry={() => allTime.refetch()} />
       ) : allTime.data?.rows.length ? (
         <MedalTable rows={allTime.data.rows} />
@@ -217,7 +217,7 @@ export function GamesPage() {
           </Empty>
         ) : table.isLoading ? (
           <Spinner label="Loading medal table" />
-        ) : table.error ? (
+        ) : table.isLoadingError ? (
           <ErrorState error={table.error} onRetry={() => table.refetch()} />
         ) : !table.data?.rows.length ? (
           <Empty title="Medal table unavailable" />
@@ -268,7 +268,7 @@ export function NocPage() {
       )}
       {q.isLoading ? (
         <Spinner label="Loading national results" />
-      ) : q.error ? (
+      ) : q.isLoadingError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
         <>

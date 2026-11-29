@@ -153,7 +153,7 @@ export function LeagueScores() {
 
       {q.isLoading ? (
         <SkeletonGrid />
-      ) : q.error ? (
+      ) : q.isLoadingError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : !q.data?.games.length ? (
         <Empty icon={<CalendarDays size={28} className="muted" />} title={`No ${league.sport === 'soccer' ? 'matches' : 'games'} scheduled`}>
@@ -267,7 +267,7 @@ export function LeagueStandings() {
       )}
       {q.isLoading ? (
         <Spinner label="Loading standings" />
-      ) : q.error ? (
+      ) : q.isLoadingError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : !q.data?.tables.length ? (
         <Empty title="Standings aren't available">This competition may be in a knockout phase or off-season.</Empty>
@@ -300,7 +300,7 @@ export function LeagueTeams() {
       </div>
       {q.isLoading ? (
         <SkeletonGrid count={12} height={150} />
-      ) : q.error ? (
+      ) : q.isLoadingError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
         <div className="grid-teams">
@@ -360,7 +360,7 @@ export function LeagueLeaders() {
       </div>
       {q.isLoading || teams.isLoading ? (
         season ? <Spinner label={`Compiling ${seasonLabel(league.sport, season)} leaders`} /> : <SkeletonGrid count={6} height={320} />
-      ) : q.error ? (
+      ) : q.isLoadingError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : !q.data?.length ? (
         <Empty title="No statistical leaders available for this season" />
@@ -395,7 +395,7 @@ export function LeagueLeaders() {
 export function NewsList({ league, limit = 12, compact }: { league: League; limit?: number; compact?: boolean }) {
   const q = useQuery({ queryKey: ['news', league.key, limit], queryFn: () => fetchNews(league, limit), staleTime: 10 * 60_000 });
   if (q.isLoading) return <SkeletonGrid count={compact ? 3 : 6} height={compact ? 80 : 240} />;
-  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (q.isLoadingError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data?.length) return <Empty title="No recent headlines" />;
   return (
     <div className={compact ? 'news-list' : 'grid-news'}>

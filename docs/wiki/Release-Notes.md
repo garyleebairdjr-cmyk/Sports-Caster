@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.3.1
+
+### Fixed
+- **Endless loading:** if a server went silent, a screen could load forever. Now the app retries by itself, and if that fails it shows an error with **Retry** after about 75 seconds. Slow downloads that are still moving are never cut off.
+- **Failed refreshes:** scores and stats already on screen now stay there, with a *Couldn't refresh* notice and **Retry**, instead of being replaced by an error.
+- **Home and sport pages:** leagues that couldn't load now say so. Before, they disappeared, and Home could say *A quiet day*.
+- **Missing playoffs, transfers or stats:** a server that goes silent is no longer mistaken for one with no data.
+
 ## 1.3.0
 
 ### Fixed
