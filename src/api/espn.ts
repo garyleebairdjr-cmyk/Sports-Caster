@@ -3,7 +3,7 @@
  * small set of shapes the UI needs so pages never touch raw payloads directly.
  */
 import type { League } from '../config/leagues';
-import { getJson } from './http';
+import { getJson, rethrowStall } from './http';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 const SITE_V3 = 'https://site.web.api.espn.com/apis/site/v3/sports';
@@ -629,8 +629,8 @@ export async function fetchTeamSchedule(l: League, id: string, season?: number):
     try {
       const post = await getJson(`${base(l)}/teams/${id}/schedule?season=${season}&seasontype=3`);
       for (const g of (post.events ?? []).map(toGame) as Game[]) if (!games.some((x) => x.id === g.id)) games.push({ ...g, postseason: true, note: g.note ?? 'Postseason' });
-    } catch {
-      /* no postseason */
+    } catch (e) {
+      rethrowStall(e); // otherwise: no postseason
     }
   }
   return games.sort((a, b) => a.date.localeCompare(b.date));
@@ -759,8 +759,8 @@ export async function fetchAthleteStats(l: League, id: string, category?: string
         category: cf?.value,
       };
     }
-  } catch {
-    /* fall through to overview */
+  } catch (e) {
+    rethrowStall(e); // otherwise: fall through to overview
   }
   const o = await getJson(`${COMMON}/${l.espnSport}/${l.espnLeague}/athletes/${id}/overview`);
   const st = o.statistics;
@@ -806,7 +806,8 @@ export async function fetchAthleteGameLog(l: League, id: string, season?: string
     }
     if (!rows.length && !seasons.length) return undefined;
     return { title: 'Game log', labels: d.labels ?? [], descriptions: d.displayNames, rows, seasons, season: sf?.value ? String(sf.value) : season };
-  } catch {
+  } catch (e) {
+    rethrowStall(e);
     return undefined;
   }
 }

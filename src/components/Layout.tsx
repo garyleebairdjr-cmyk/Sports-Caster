@@ -7,6 +7,7 @@ import { useRemoteConfig } from '../config/remote';
 import { openExternal } from '../lib/external';
 import { Img, LeagueLogo } from './ui';
 import { PullToRefresh } from './PullToRefresh';
+import { StaleNotice } from './StaleNotice';
 
 export const SPORT_ICON: Record<SportKind | 'olympics', string> = {
   soccer: '⚽',
@@ -192,6 +193,7 @@ export function Layout() {
         <main className="main" ref={mainRef}>
           <PullToRefresh scrollRef={mainRef} />
           <Notices />
+          <StaleNotice />
           <Outlet />
         </main>
         <nav className="bottom-nav" aria-label="Primary">

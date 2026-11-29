@@ -115,7 +115,7 @@ export function TeamPage() {
   });
   if (!league) return <Navigate to="/" replace />;
   if (team.isLoading) return <Spinner label="Loading team" />;
-  if (team.error) return <ErrorState error={team.error} onRetry={() => team.refetch()} />;
+  if (team.isLoadingError) return <ErrorState error={team.error} onRetry={() => team.refetch()} />;
   const t = team.data!;
   const fav = isFavorite(league.key, t.team.id);
   const games = sched.data ?? [];
@@ -249,12 +249,12 @@ export function TeamPage() {
       )}
 
       {tab === 'schedule' &&
-        (sched.isLoading ? <Spinner /> : sched.error ? <ErrorState error={sched.error} onRetry={() => sched.refetch()} /> : games.length ? <ScheduleTable games={games} league={league} teamId={t.team.id} /> : <Empty title="No schedule available" />)}
+        (sched.isLoading ? <Spinner /> : sched.isLoadingError ? <ErrorState error={sched.error} onRetry={() => sched.refetch()} /> : games.length ? <ScheduleTable games={games} league={league} teamId={t.team.id} /> : <Empty title="No schedule available" />)}
 
       {tab === 'roster' &&
         (roster.isLoading ? (
           <SkeletonGrid count={12} height={84} />
-        ) : roster.error ? (
+        ) : roster.isLoadingError ? (
           <ErrorState error={roster.error} onRetry={() => roster.refetch()} />
         ) : (
           <>

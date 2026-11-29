@@ -17,7 +17,7 @@ export function PlayerPage() {
   const log = useQuery({ queryKey: ['athleteLog', lg, id, logSeason ?? 'latest'], queryFn: () => fetchAthleteGameLog(league!, id!, logSeason), enabled: !!league, placeholderData: (prev) => prev });
   if (!league) return <Navigate to="/" replace />;
   if (a.isLoading) return <Spinner label="Loading player" />;
-  if (a.error) return <ErrorState error={a.error} onRetry={() => a.refetch()} />;
+  if (a.isLoadingError) return <ErrorState error={a.error} onRetry={() => a.refetch()} />;
   const p = a.data!;
   const careerLink = `/explore/player?sport=${league.sport}&league=${league.espnLeague}&id=${p.id}`;
   return (
@@ -121,7 +121,7 @@ export function PlayerPage() {
       >
         {st.isLoading ? (
           <Spinner label="Loading statistics" />
-        ) : st.error ? (
+        ) : st.isLoadingError ? (
           <ErrorState error={st.error} onRetry={() => st.refetch()} />
         ) : !st.data?.tables.length ? (
           <Empty title="No statistics recorded" />

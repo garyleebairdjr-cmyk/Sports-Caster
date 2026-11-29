@@ -381,7 +381,7 @@ function TeammatesPanel({ c }: { c: Career }) {
 function CareerView({ sport, league, id }: { sport: SportKind; league: string; id: string }) {
   const c = useCareer(sport, league, id);
   if (c.isLoading) return <Spinner label={c.status || 'Building career'} />;
-  if (c.error) return <ErrorState error={c.error} onRetry={() => c.refetch()} />;
+  if (c.isLoadingError) return <ErrorState error={c.error} onRetry={() => c.refetch()} />;
   const career = c.data!;
   const ourLeague = LEAGUES.find((l) => l.espnLeague === (career.stints[career.stints.length - 1]?.team.league ?? league)) ?? LEAGUES.find((l) => l.espnLeague === league);
   const insights = careerInsights(career);
@@ -636,7 +636,7 @@ export function ExploreRoster() {
         </Empty>
       ) : roster.isLoading ? (
         progress && progress.t ? <Progress done={progress.d} total={progress.t} label={`Loading ${seasonLabel(sport, season)} roster`} /> : <Spinner label="Loading roster" />
-      ) : roster.error ? (
+      ) : roster.isLoadingError ? (
         <ErrorState error={roster.error} onRetry={() => roster.refetch()} />
       ) : !roster.data?.length ? (
         <Empty title={`No roster found for ${seasonLabel(sport, season)}`}>Historical coverage varies by league. Try a more recent season.</Empty>
@@ -802,9 +802,9 @@ export function ExploreConnect() {
         </div>
       </div>
       {sport && (a || b) && !(a && b) && <p className="muted small">Connections are found within the same sport ({SPORT_ICON[sport]}).</p>}
-      {(ca.error || cb.error) && <ErrorState error={ca.error ?? cb.error} />}
+      {(ca.isLoadingError || cb.isLoadingError) && <ErrorState error={ca.error ?? cb.error} onRetry={() => { if (ca.error) void ca.refetch(); if (cb.error) void cb.refetch(); }} />}
       {conn.isLoading && A && B && (prog ? <Progress done={prog.d} total={prog.t} label="Cross-referencing rosters" /> : <Spinner label="Finding connections" />)}
-      {conn.error && <ErrorState error={conn.error} onRetry={() => conn.refetch()} />}
+      {conn.isLoadingError && <ErrorState error={conn.error} onRetry={() => conn.refetch()} />}
       {c && A && B && verdict && (
         <>
           {c.failed.length > 0 && (

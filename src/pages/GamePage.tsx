@@ -292,7 +292,7 @@ export function GamePage() {
   });
   if (!league) return <Navigate to="/" replace />;
   if (q.isLoading) return <Spinner label="Loading game" />;
-  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (q.isLoadingError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const s = q.data!;
   const when = gameWhen(s.game.date);
   // Back to wherever the user came from; opened directly, go to that day's scores.
