@@ -6,7 +6,7 @@ Android lets you install apps from outside the Play Store once you give one app 
 
 ## Step 1: Download the APK on your phone
 1. On the phone, open the repository's **Releases** page (`…/releases/latest`) in Chrome, Samsung Internet, Firefox or any browser.
-2. Under **Assets**, tap the file ending in **`-android.apk`** (for example `sports-caster-1.3.0-android.apk`).
+2. Under **Assets**, tap the file ending in **`-android.apk`** (for example `sports-caster-1.3.1-android.apk`).
 3. If the browser warns *"This type of file can harm your device"*, tap **Download anyway**. Every APK downloaded outside the Play Store triggers this warning.
 
 ## Step 2: Allow your browser (or Files app) to install apps
@@ -58,7 +58,7 @@ Download the newer APK from Releases and install it over the existing app. Your 
 1. Phone: Settings → About phone → tap **Build number** seven times to unlock Developer options.
 2. Settings → System → Developer options → enable **USB debugging**.
 3. Computer: install Google's **Android SDK Platform‑Tools**, connect the phone by USB and accept the *Allow USB debugging?* prompt.
-4. Run `adb install -r sports-caster-1.3.0-android.apk`.
+4. Run `adb install -r sports-caster-1.3.1-android.apk`.
 
 ## Troubleshooting
 - **"App not installed"**: free some storage, make sure you downloaded the whole file (re‑download), and check you're on Android 7.0+.
